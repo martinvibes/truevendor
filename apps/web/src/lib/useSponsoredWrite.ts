@@ -7,6 +7,7 @@ import { useAccount, usePublicClient, useSendTransaction, useSignTypedData } fro
 
 import type { ApiError } from "./api";
 import { deployment } from "./config";
+import { revertReason } from "./contractErrors";
 
 export class ActionError extends Error {}
 
@@ -16,6 +17,8 @@ export function describeError(error: unknown): string {
   if (error instanceof BaseError && error.walk((e) => e instanceof UserRejectedRequestError)) {
     return "You cancelled in your wallet.";
   }
+  const reverted = revertReason(error);
+  if (reverted) return reverted.message;
   if (error instanceof BaseError) return error.shortMessage;
   return "Something went wrong. Try again.";
 }

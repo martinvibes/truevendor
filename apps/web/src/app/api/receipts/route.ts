@@ -3,11 +3,12 @@ import type { Hex } from "viem";
 import { z } from "zod";
 
 import { deployment } from "@/lib/config";
+import { revertReason } from "@/lib/contractErrors";
 import { publicClient } from "@/server/chain";
 import { apiError, json, readJson, tooManyRequests } from "@/server/http";
 import { clientIp, RateLimiter } from "@/server/rateLimit";
 import { checkOffer, verifyBuyerSignature } from "@/server/receipts";
-import { relayerWallet, revertReason } from "@/server/relayer";
+import { relayerWallet } from "@/server/relayer";
 import { invalidateSnapshot } from "@/server/snapshot";
 
 export const dynamic = "force-dynamic";

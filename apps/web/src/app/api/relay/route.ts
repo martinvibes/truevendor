@@ -3,10 +3,11 @@ import { decodeFunctionData, isAddressEqual, type Address, type Hex } from "viem
 import { z } from "zod";
 
 import { deployment } from "@/lib/config";
+import { revertReason } from "@/lib/contractErrors";
 import { publicClient } from "@/server/chain";
 import { apiError, json, readJson, tooManyRequests } from "@/server/http";
 import { clientIp, RateLimiter } from "@/server/rateLimit";
-import { relayerWallet, revertReason, SPONSORED_ABI } from "@/server/relayer";
+import { relayerWallet, SPONSORED_ABI } from "@/server/relayer";
 import { invalidateSnapshot } from "@/server/snapshot";
 
 export const dynamic = "force-dynamic";
