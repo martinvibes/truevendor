@@ -31,7 +31,8 @@ export const RECEIPT_TYPES = {
   ],
 } as const;
 
-export interface Receipt {
+// A type alias (not an interface) so it satisfies viem's typed-data `Record<string, unknown>`.
+export type Receipt = {
   vendor: Address;
   buyer: Address;
   orderHash: Hex;
@@ -41,7 +42,7 @@ export interface Receipt {
   currency: Hex;
   /** Unix seconds after which the receipt can no longer be recorded. */
   deadline: bigint;
-}
+};
 
 export const CURRENCIES = {
   NGN: { symbol: "₦", name: "Nigerian naira" },

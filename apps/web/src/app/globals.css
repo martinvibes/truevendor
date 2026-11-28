@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+/*
+ * TrueVendor tokens. Adire indigo ink on cool cloth white; saturated colour is reserved for
+ * verdicts so a buyer's eye goes straight to the answer.
+ */
+:root {
+  --cloth: #f3f5fa;
+  --surface: #ffffff;
+  --ink: #1d2b64;
+  --ink-strong: #121a45;
+  --thread: #545d80;
+  --rule: #d6dbe9;
+  --focus: #3550d6;
+
+  --match: #0b6e47;
+  --on-match: #ffffff;
+  --close: #f2b33d;
+  --on-close: #2b1a00;
+  --no-match: #b42318;
+  --on-no-match: #ffffff;
+  --unverified: #dde1ec;
+  --on-unverified: #1d2b64;
+
+  --positive: #0b6e47;
+  --caution: #8a5300;
+  --danger: #b42318;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cloth: #0d1330;
+    --surface: #151c42;
+    --ink: #dfe3f4;
+    --ink-strong: #ffffff;
+    --thread: #9ba4c7;
+    --rule: #2a3366;
+    --focus: #9db0ff;
+
+    --unverified: #252d5a;
+    --on-unverified: #dfe3f4;
+
+    --positive: #6fd8a6;
+    --caution: #ffc766;
+    --danger: #ff9a8f;
+
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-cloth: var(--cloth);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-strong: var(--ink-strong);
+  --color-thread: var(--thread);
+  --color-rule: var(--rule);
+  --color-focus: var(--focus);
+  --color-match: var(--match);
+  --color-on-match: var(--on-match);
+  --color-close: var(--close);
+  --color-on-close: var(--on-close);
+  --color-no-match: var(--no-match);
+  --color-on-no-match: var(--on-no-match);
+  --color-unverified: var(--unverified);
+  --color-on-unverified: var(--on-unverified);
+  --color-positive: var(--positive);
+  --color-caution: var(--caution);
+  --color-danger: var(--danger);
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* A modular scale after Bringhurst: 14 · 16 · 18 · 21 · 24 · 36 · 48 · 60 */
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 1.08;
+  --text-4xl: 3rem;
+  --text-4xl--line-height: 1;
+  --text-5xl: 3.75rem;
+  --text-5xl--line-height: 0.95;
+}
+
+/* Archivo's width axis: expanded, heavy type for verdicts and headings — shop-sign voice. */
+@utility wide {
+  font-stretch: 125%;
+  letter-spacing: -0.01em;
+}
+
+@utility measure {
+  max-width: 34rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background: var(--cloth);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "kern", "liga";
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--focus) 25%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* The single orchestrated moment: a verdict arriving. */
+@keyframes verdict-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@utility animate-verdict {
+  animation: verdict-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}

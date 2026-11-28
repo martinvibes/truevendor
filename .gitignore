@@ -32,3 +32,5 @@ contracts/broadcast/**/dry-run/
 npm-debug.log*
 pnpm-debug.log*
 .vercel
+contracts/broadcast/
+contracts/deployments/local*.json

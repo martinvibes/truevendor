@@ -11,6 +11,7 @@ export * from "./addresses";
 export * from "./chain";
 export * from "./contracts";
 export * from "./format";
+export * from "./forwarder";
 export * from "./identifiers";
 export * from "./lookalike";
 export * from "./phone";

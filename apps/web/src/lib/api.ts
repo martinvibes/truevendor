@@ -1,0 +1,168 @@
+import {
+  maskPhone,
+  PAYOUT_CHAIN_LABEL,
+  PLATFORM_INFO,
+  shortenAddress,
+  type Identifier,
+  type PayoutChain,
+  type Platform,
+  type RegistrySnapshot,
+  type Signal,
+  type TrackRecord,
+  type Verdict,
+  type VerdictStatus,
+  type VendorProfile,
+} from "@truevendor/core";
+import type { Address } from "viem";
+
+/**
+ * The public, versioned response shape of `/api/v1/check`. The web app renders exactly what
+ * integrators receive, so the two can never disagree.
+ */
+export interface ApiChannel {
+  platform: Platform;
+  platformLabel: string;
+  handle: string;
+  url: string | null;
+  verifiedBy: string;
+  verifiedAt: number;
+  expiresAt: number;
+  active: boolean;
+}
+
+export interface ApiPayout {
+  chain: PayoutChain;
+  chainLabel: string;
+  address: string;
+}
+
+export interface ApiVendor {
+  qieName: string;
+  wallet: Address;
+  profileUrl: string;
+  nameCurrent: boolean;
+  registeredAt: number;
+  channels: ApiChannel[];
+  payouts: ApiPayout[];
+  record: TrackRecord;
+}
+
+export interface ApiSuggestion {
+  qieName: string;
+  profileUrl: string;
+  /** The genuine value the input imitates. */
+  value: string;
+  platform: Platform | null;
+  chain: PayoutChain | null;
+  reason: string;
+  explanation: string;
+}
+
+export interface ApiInput {
+  kind: Identifier["kind"];
+  /** Human label, e.g. "Instagram @ada_fashion". Phone numbers are masked. */
+  label: string;
+  /** Comparable value (handle, address or name) used to show character differences. */
+  value: string | null;
+}
+
+export interface ApiVerdict {
+  status: VerdictStatus;
+  headline: string;
+  detail: string;
+  input: ApiInput;
+  matchedBy: "channel" | "payout_address" | "wallet" | "qie_name" | null;
+  vendor: ApiVendor | null;
+  suggestions: ApiSuggestion[];
+  signals: Signal[];
+  checkedAt: number;
+  blockNumber: string;
+}
+
+export interface ApiError {
+  error: { code: string; message: string };
+}
+
+export function describeInput(identifier: Identifier): ApiInput {
+  switch (identifier.kind) {
+    case "handle":
+      return {
+        kind: "handle",
+        label: identifier.platform
+          ? `${PLATFORM_INFO[identifier.platform].label} @${identifier.handle}`
+          : `@${identifier.handle}`,
+        value: identifier.handle,
+      };
+    case "phone":
+      return { kind: "phone", label: `WhatsApp ${maskPhone(identifier.e164)}`, value: null };
+    case "address":
+      return {
+        kind: "address",
+        label: `${PAYOUT_CHAIN_LABEL[identifier.chain]} ${shortenAddress(identifier.address)}`,
+        value: identifier.address,
+      };
+    case "qieName":
+      return { kind: "qieName", label: identifier.name, value: identifier.name };
+    case "unknown":
+      return { kind: "unknown", label: identifier.raw.slice(0, 64), value: null };
+  }
+}
+
+export function profilePath(qieName: string): string {
+  return `/v/${encodeURIComponent(qieName)}`;
+}
+
+export function toApiVendor(vendor: VendorProfile, origin: string): ApiVendor {
+  return {
+    qieName: vendor.qieName,
+    wallet: vendor.address,
+    profileUrl: origin + profilePath(vendor.qieName),
+    nameCurrent: vendor.nameCurrent,
+    registeredAt: vendor.registeredAt,
+    channels: vendor.bindings.map((b) => {
+      const info = PLATFORM_INFO[b.platform];
+      return {
+        platform: b.platform,
+        platformLabel: info.label,
+        handle: b.display,
+        url: info.profileUrl && !info.isPrivate ? info.profileUrl(b.display) : null,
+        verifiedBy: b.attesterLabel,
+        verifiedAt: b.boundAt,
+        expiresAt: b.expiresAt,
+        active: b.active,
+      };
+    }),
+    payouts: vendor.payouts.map((p) => ({ chain: p.chain, chainLabel: PAYOUT_CHAIN_LABEL[p.chain], address: p.address })),
+    record: vendor.record,
+  };
+}
+
+const MATCHED_BY = {
+  binding: "channel",
+  payout: "payout_address",
+  wallet: "wallet",
+  name: "qie_name",
+} as const;
+
+export function toApiVerdict(verdict: Verdict, snapshot: RegistrySnapshot, origin: string): ApiVerdict {
+  return {
+    status: verdict.status,
+    headline: verdict.headline,
+    detail: verdict.detail,
+    input: describeInput(verdict.identifier),
+    matchedBy: verdict.via ? MATCHED_BY[verdict.via.type] : null,
+    vendor: verdict.vendor ? toApiVendor(verdict.vendor, origin) : null,
+    suggestions: verdict.suggestions.map((s) => ({
+      qieName: s.vendor.qieName,
+      profileUrl: origin + profilePath(s.vendor.qieName),
+      value: s.value,
+      platform: s.platform ?? null,
+      chain: s.chain ?? null,
+      reason: s.reason,
+      explanation: s.explanation,
+    })),
+    signals: verdict.signals,
+    checkedAt: verdict.checkedAt,
+    blockNumber: snapshot.blockNumber.toString(),
+  };
+}

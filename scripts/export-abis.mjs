@@ -11,6 +11,7 @@ const contracts = [
   ["TrueVendorRegistry", "trueVendorRegistryAbi"],
   ["TradeLog", "tradeLogAbi"],
   ["QieIdAdapter", "qieIdAdapterAbi"],
+  ["ERC2771Forwarder", "erc2771ForwarderAbi"],
 ];
 
 let output =
