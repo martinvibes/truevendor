@@ -107,7 +107,7 @@ forge script script/Deploy.s.sol --rpc-url qie --broadcast --slow
 forge verify-contract <address> <Contract> --verifier blockscout --verifier-url https://mainnet.qie.digital/api/
 ```
 
-Addresses are written to `contracts/deployments/1990.json`. Copy them into the web app's environment (see [`apps/web/.env.example`](apps/web/.env.example)), along with a funded `RELAYER_PRIVATE_KEY` and a random 32-byte `PHONE_PEPPER`.
+Addresses are written to `contracts/deployments/1990.json`. `pnpm contracts:web-env` prints them as the web app's public environment variables (see [`apps/web/.env.example`](apps/web/.env.example)). Add a funded `RELAYER_PRIVATE_KEY` and a random 32-byte `PHONE_PEPPER` alongside them.
 
 ## Limitations, stated plainly
 

@@ -15,6 +15,7 @@
     "lint": "pnpm -r lint",
     "contracts:build": "cd contracts && forge build",
     "contracts:test": "cd contracts && forge test",
-    "contracts:abi": "node scripts/export-abis.mjs"
+    "contracts:abi": "node scripts/export-abis.mjs",
+    "contracts:web-env": "node scripts/web-env.mjs"
   }
 }
