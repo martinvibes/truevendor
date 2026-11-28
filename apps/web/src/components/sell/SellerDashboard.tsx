@@ -13,6 +13,7 @@ import { ui } from "@/lib/ui";
 import { useReader } from "@/lib/useReader";
 
 import { ChannelsPanel } from "./ChannelsPanel";
+import { DeliveriesPanel } from "./DeliveriesPanel";
 import { ReceiptPanel } from "./ReceiptPanel";
 import { RegisterPanel } from "./RegisterPanel";
 
@@ -73,6 +74,16 @@ function Dashboard({ address }: { address: Address }) {
     <div className="space-y-12">
       <header className="space-y-3">
         <h2 className="wide text-2xl font-extrabold break-all text-ink-strong sm:text-3xl">{profile.qieName || "Your seller account"}</h2>
+        {profile.record.openDisputes > 0 && (
+          <p role="status" className={ui.error}>
+            {profile.record.openDisputes === 1
+              ? "A buyer reported a problem with a delivery."
+              : `${profile.record.openDisputes} buyers reported problems with deliveries.`}{" "}
+            <a href="#deliveries" className={ui.link}>
+              Read and reply
+            </a>
+          </p>
+        )}
         {!profile.nameCurrent && (
           <p className={ui.error}>
             Your QIE ID no longer points to this wallet, so buyers see your pages as unverified. Point it back to{" "}
@@ -111,6 +122,8 @@ function Dashboard({ address }: { address: Address }) {
       </section>
 
       <ReceiptPanel vendor={address} qieName={profile.qieName} />
+
+      <DeliveriesPanel address={address} onChanged={refresh} />
     </div>
   );
 }

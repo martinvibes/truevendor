@@ -27,8 +27,9 @@ export const FRIENDLY_ERRORS: Record<string, string> = {
   NotVendor: "Only the seller can do this.",
   DisputeWindowClosed: "Disputes close 60 days after delivery.",
   DisputeAlreadyOpened: "A dispute is already open for this delivery.",
-  NoOpenDispute: "There is no open dispute to withdraw.",
+  NoOpenDispute: "This dispute isn't open any more.",
   TextTooLong: "Keep it under 280 characters.",
+  EmptyText: "Write something first.",
 };
 
 /** Extracts the contract error name from a viem error, if there is one. */

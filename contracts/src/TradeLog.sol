@@ -34,6 +34,7 @@ contract TradeLog is ITradeLog, EIP712, ERC2771Context {
     /// @dev Stored as `tradeId + 1` so that 0 means "not recorded".
     mapping(address vendor => mapping(bytes32 orderHash => uint256 tradeIdPlusOne)) private
         _tradeByOrder;
+    mapping(uint256 tradeId => DisputeNotes) private _notes;
 
     constructor(ITrueVendorRegistry registry_, address trustedForwarder_)
         EIP712("TrueVendor TradeLog", "1")
@@ -117,6 +118,7 @@ contract TradeLog is ITradeLog, EIP712, ERC2771Context {
         }
 
         trade.dispute = DisputeStatus.Open;
+        _notes[tradeId].reason = reason;
         VendorStats storage stats = _stats[trade.vendor];
         stats.openDisputes += 1;
         stats.totalDisputes += 1;
@@ -136,10 +138,12 @@ contract TradeLog is ITradeLog, EIP712, ERC2771Context {
 
     /// @inheritdoc ITradeLog
     function respond(uint256 tradeId, string calldata response) external {
+        if (bytes(response).length == 0) revert EmptyText();
         if (bytes(response).length > MAX_TEXT_LENGTH) revert TextTooLong();
         Trade storage trade = _trade(tradeId);
         if (trade.vendor != _msgSender()) revert NotVendor(tradeId);
         if (trade.dispute != DisputeStatus.Open) revert NoOpenDispute(tradeId);
+        _notes[tradeId].response = response;
         emit VendorResponded(tradeId, trade.vendor, response);
     }
 
@@ -190,6 +194,12 @@ contract TradeLog is ITradeLog, EIP712, ERC2771Context {
         for (uint256 i = start; i < end; ++i) {
             page[i - start] = ids[i];
         }
+    }
+
+    /// @inheritdoc ITradeLog
+    function disputeNotesOf(uint256 tradeId) external view returns (DisputeNotes memory) {
+        _trade(tradeId);
+        return _notes[tradeId];
     }
 
     // =======================================================================================

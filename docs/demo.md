@@ -30,7 +30,7 @@ Open `/sell` and connect QIE Wallet.
 
 ## 5. Delivery receipt (30 s)
 
-From `/sell`, create a receipt for the buyer and send it on WhatsApp. On the buyer's phone, open `/r/…`, check the seller, the order and the amount, then tap **I received it. Confirm delivery**. The seller's record goes up by one, co-signed by both sides, and you can open the transaction on the QIE explorer.
+From `/sell`, create a receipt for the buyer and send it on WhatsApp. On the buyer's phone, open `/r/…`, check the seller, the order and the amount, then tap **I received it. Confirm delivery**. The seller's record goes up by one, co-signed by both sides, and you can open the transaction on the QIE explorer. If something had gone wrong, the buyer could report it from the same page; the seller sees it on their dashboard and replies in public.
 
 ## 6. For builders (15 s)
 

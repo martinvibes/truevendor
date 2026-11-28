@@ -2,18 +2,17 @@ import "server-only";
 
 import {
   decodeReceiptOffer,
-  DISPUTE_STATUSES,
   InvalidReceiptLinkError,
   receiptTypedData,
   tradeLogAbi,
-  type DisputeStatus,
   type ReceiptOffer,
+  type TradeView,
 } from "@truevendor/core";
 import { isAddressEqual, type Hex } from "viem";
 
 import { deployment } from "@/lib/config";
 
-import { publicClient } from "./chain";
+import { getReader, publicClient } from "./chain";
 
 export type OfferCheck =
   | { ok: true; offer: ReceiptOffer; recorded: boolean }
@@ -56,30 +55,16 @@ export async function checkOffer(payload: string): Promise<OfferCheck> {
   return { ok: true, offer, recorded };
 }
 
-export interface RecordedTrade {
-  tradeId: number;
-  dispute: DisputeStatus;
-  /** Unix seconds after which the buyer can no longer open a dispute. */
-  disputeClosesAt: number;
-}
-
-/** The on-chain trade for a recorded receipt: what the buyer needs to report a problem. */
-export async function recordedTrade(offer: ReceiptOffer): Promise<RecordedTrade> {
-  const tradeLog = { address: offer.tradeLog, abi: tradeLogAbi } as const;
-  const [tradeId, window] = await Promise.all([
-    publicClient.readContract({
-      ...tradeLog,
-      functionName: "tradeIdOf",
-      args: [offer.receipt.vendor, offer.receipt.orderHash],
-    }),
-    publicClient.readContract({ ...tradeLog, functionName: "DISPUTE_WINDOW" }),
-  ]);
-  const trade = await publicClient.readContract({ ...tradeLog, functionName: "getTrade", args: [tradeId] });
-  return {
-    tradeId: Number(tradeId),
-    dispute: DISPUTE_STATUSES[trade.dispute] ?? "none",
-    disputeClosesAt: Number(trade.recordedAt + window),
-  };
+/** The on-chain trade for a recorded receipt, with any dispute about it. */
+export async function recordedTrade(offer: ReceiptOffer): Promise<TradeView> {
+  // checkOffer has already pinned offer.tradeLog to this deployment's TradeLog.
+  const tradeId = await publicClient.readContract({
+    address: offer.tradeLog,
+    abi: tradeLogAbi,
+    functionName: "tradeIdOf",
+    args: [offer.receipt.vendor, offer.receipt.orderHash],
+  });
+  return getReader().loadTrade(Number(tradeId));
 }
 
 export async function verifyBuyerSignature(offer: ReceiptOffer, signature: Hex): Promise<boolean> {

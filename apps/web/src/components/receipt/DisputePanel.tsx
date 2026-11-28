@@ -1,11 +1,12 @@
 "use client";
 
-import { formatDate, tradeLogAbi, type DisputeStatus } from "@truevendor/core";
+import { formatDate, tradeLogAbi, type TradeView } from "@truevendor/core";
 import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { encodeFunctionData, isAddressEqual, type Address } from "viem";
+import { encodeFunctionData, isAddressEqual } from "viem";
 
+import { DisputeThread } from "@/components/DisputeThread";
 import { WalletGate } from "@/components/wallet/WalletGate";
 import { deployment } from "@/lib/config";
 import { ui } from "@/lib/ui";
@@ -14,23 +15,20 @@ import { describeError, useSponsoredWrite } from "@/lib/useSponsoredWrite";
 const MAX_REASON_LENGTH = 280;
 
 /** After a delivery is recorded, the buyer can flag a problem on the seller's public record. */
-export function DisputePanel({
-  tradeId,
-  buyer,
-  sellerName,
-  dispute,
-  disputeClosesAt,
-}: {
-  tradeId: number;
-  buyer: Address;
-  sellerName: string;
-  dispute: DisputeStatus;
-  disputeClosesAt: number;
-}) {
+export function DisputePanel({ trade, sellerName }: { trade: TradeView; sellerName: string }) {
+  const { id: tradeId, buyer, dispute, disputeClosesAt } = trade;
   const windowOpen = Date.now() / 1000 < disputeClosesAt;
 
   if (dispute === "withdrawn") {
-    return <p className="text-thread">The buyer reported a problem with this order, then withdrew it.</p>;
+    return (
+      <section className="space-y-4" aria-labelledby="problem">
+        <h2 id="problem" className="wide text-xl font-bold text-ink-strong">
+          Problem withdrawn
+        </h2>
+        <p className="measure">The buyer reported a problem with this order, then withdrew it.</p>
+        <DisputeThread reason={trade.reason} response={trade.response} seller={sellerName} />
+      </section>
+    );
   }
   if (dispute === "none" && !windowOpen) {
     return <p className="text-thread">Problems could be reported until {formatDate(disputeClosesAt)}.</p>;
@@ -46,6 +44,7 @@ export function DisputePanel({
           ? `This order shows as disputed on ${sellerName}'s record. If they've made it right, withdraw it.`
           : `If the item was faulty or not as described, report it. It shows as an open dispute on ${sellerName}'s public record until you withdraw it. You can report until ${formatDate(disputeClosesAt)}.`}
       </p>
+      {dispute === "open" && <DisputeThread reason={trade.reason} response={trade.response} seller={sellerName} />}
       <WalletGate intro={<p className="measure">Only the buyer&apos;s wallet can do this.</p>}>
         {(address) =>
           isAddressEqual(address, buyer) ? (

@@ -191,6 +191,14 @@ contract TradeLogTest is BaseTest {
         vm.prank(vendor);
         tradeLog.respond(tradeId, "Replacement sent today");
 
+        ITradeLog.DisputeNotes memory notes = tradeLog.disputeNotesOf(tradeId);
+        assertEq(notes.reason, "Wrong size delivered");
+        assertEq(notes.response, "Replacement sent today");
+
+        vm.prank(vendor);
+        tradeLog.respond(tradeId, "Tracking: GIG-4471");
+        assertEq(tradeLog.disputeNotesOf(tradeId).response, "Tracking: GIG-4471", "latest reply");
+
         vm.prank(buyer);
         tradeLog.withdrawDispute(tradeId);
         stats = tradeLog.statsOf(vendor);
@@ -250,6 +258,37 @@ contract TradeLogTest is BaseTest {
         vm.expectRevert(ITradeLog.TextTooLong.selector);
         vm.prank(buyer);
         tradeLog.openDispute(tradeId, string(new bytes(281)));
+    }
+
+    function test_responseMustSaySomething() public {
+        uint256 tradeId = _recordTrade(ORDER);
+        vm.prank(buyer);
+        tradeLog.openDispute(tradeId, "late");
+        vm.expectRevert(ITradeLog.EmptyText.selector);
+        vm.prank(vendor);
+        tradeLog.respond(tradeId, "");
+        vm.expectRevert(ITradeLog.TextTooLong.selector);
+        vm.prank(vendor);
+        tradeLog.respond(tradeId, string(new bytes(281)));
+    }
+
+    function test_disputeNotesAreEmptyUntilDisputedAndRejectUnknownTrades() public {
+        uint256 tradeId = _recordTrade(ORDER);
+        ITradeLog.DisputeNotes memory notes = tradeLog.disputeNotesOf(tradeId);
+        assertEq(bytes(notes.reason).length, 0);
+        assertEq(bytes(notes.response).length, 0);
+        vm.expectRevert(abi.encodeWithSelector(ITradeLog.UnknownTrade.selector, tradeId + 1));
+        tradeLog.disputeNotesOf(tradeId + 1);
+    }
+
+    function test_vendorRespondsWithoutHoldingGas() public {
+        uint256 tradeId = _recordTrade(ORDER);
+        vm.prank(buyer);
+        tradeLog.openDispute(tradeId, "never delivered");
+        bytes memory call = abi.encodeCall(tradeLog.respond, (tradeId, "Rider delivered at 3pm"));
+        vm.prank(makeAddr("relayer"));
+        forwarder.execute(_forwardRequest(vendorKey, address(tradeLog), call));
+        assertEq(tradeLog.disputeNotesOf(tradeId).response, "Rider delivered at 3pm");
     }
 
     function test_buyerDisputesWithoutHoldingGas() public {

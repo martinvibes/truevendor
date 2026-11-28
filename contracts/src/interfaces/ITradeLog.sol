@@ -36,6 +36,13 @@ interface ITradeLog {
         DisputeStatus dispute;
     }
 
+    /// @notice What each side said about a dispute: the buyer's reason and the vendor's latest
+    ///         reply. Every earlier reply stays in the {VendorResponded} events.
+    struct DisputeNotes {
+        string reason;
+        string response;
+    }
+
     struct VendorStats {
         uint32 trades;
         uint32 distinctBuyers;
@@ -72,6 +79,7 @@ interface ITradeLog {
     error DisputeAlreadyOpened(uint256 tradeId);
     error NoOpenDispute(uint256 tradeId);
     error TextTooLong();
+    error EmptyText();
 
     function record(
         Receipt calldata receipt,
@@ -83,6 +91,8 @@ interface ITradeLog {
 
     function withdrawDispute(uint256 tradeId) external;
 
+    /// @notice The vendor's public reply to an open dispute. Replying again replaces the reply
+    ///         shown by {disputeNotesOf}.
     function respond(uint256 tradeId, string calldata response) external;
 
     function receiptDigest(Receipt calldata receipt) external view returns (bytes32);
@@ -105,4 +115,8 @@ interface ITradeLog {
         external
         view
         returns (uint256[] memory);
+
+    /// @notice Reads a dispute's text from storage, so apps don't need an event indexer (QIE's
+    ///         public RPCs serve logs 10,000 blocks at a time). Empty for undisputed trades.
+    function disputeNotesOf(uint256 tradeId) external view returns (DisputeNotes memory);
 }

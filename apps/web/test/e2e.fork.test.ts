@@ -7,8 +7,8 @@
  *   E2E_BASE_URL=http://localhost:3000 FORK_RPC_URL=http://127.0.0.1:8545 pnpm test
  *
  * Exercises the real contracts and real QIE ID records through the public HTTP API:
- * gasless registration and binding, attester approval, verdicts, WhatsApp privacy and
- * co-signed receipts.
+ * gasless registration and binding, attester approval, verdicts, WhatsApp privacy,
+ * co-signed receipts, and a dispute with the seller's public reply.
  */
 import {
   encodeCurrency,
@@ -61,6 +61,8 @@ run("TrueVendor on a QIE Mainnet fork", () => {
   const client = createPublicClient({ chain: qieMainnet, transport: http(RPC) });
   const attesterWallet = createWalletClient({ account: attester, chain: qieMainnet, transport: http(RPC) });
   let deployment: Deployment;
+  /** Set by the receipt test; the dispute test reuses that delivery. */
+  let delivery: { tradeId: bigint; payload: string } | undefined;
 
   async function api<T = Record<string, unknown>>(path: string, body?: unknown): Promise<{ status: number; body: T }> {
     const response = await fetch(`${BASE_URL}${path}`, {
@@ -243,8 +245,49 @@ run("TrueVendor on a QIE Mainnet fork", () => {
 
     const after = await client.readContract({ address: deployment.tradeLog, abi: tradeLogAbi, functionName: "statsOf", args: [seller.address] });
     expect(after.trades).toBe(before.trades + 1);
+    const tradeId = await client.readContract({
+      address: deployment.tradeLog,
+      abi: tradeLogAbi,
+      functionName: "tradeIdOf",
+      args: [seller.address, receipt.orderHash],
+    });
+    delivery = { tradeId, payload };
 
     const replay = await api("/api/receipts", { payload, buyerSignature: await buyer.signTypedData(typed) });
     expect(replay.status).toBe(409);
+  });
+
+  it("lets the buyer report a problem and the seller reply in public, both gas-free", async () => {
+    expect(delivery, "runs after the receipt test").toBeDefined();
+    const { tradeId, payload } = delivery!;
+    const call = (functionName: "openDispute" | "respond", text: string) =>
+      encodeFunctionData({ abi: tradeLogAbi, functionName, args: [tradeId, text] });
+
+    const reason = "Gown arrived in size 10, not 12";
+    await mined((await sponsored(buyer, deployment.tradeLog, call("openDispute", reason))).body.hash);
+
+    const empty = await sponsored(seller, deployment.tradeLog, call("respond", ""));
+    expect(empty.status).toBe(422);
+    expect(empty.body.error?.code).toBe("EmptyText");
+    const impostor = await sponsored(buyer, deployment.tradeLog, call("respond", "Seller says sorry"));
+    expect(impostor.status).toBe(422);
+    expect(impostor.body.error?.code).toBe("NotVendor");
+
+    const reply = "Size 12 went out today with GIG Logistics, tracking GIG-4471";
+    await mined((await sponsored(seller, deployment.tradeLog, call("respond", reply))).body.hash);
+
+    const page = await fetch(`${BASE_URL}/r/${payload}`).then((r) => r.text());
+    expect(page).toContain(reason);
+    expect(page).toContain(reply);
+
+    const withdraw = encodeFunctionData({ abi: tradeLogAbi, functionName: "withdrawDispute", args: [tradeId] });
+    await mined((await sponsored(buyer, deployment.tradeLog, withdraw)).body.hash);
+    const notes = await client.readContract({
+      address: deployment.tradeLog,
+      abi: tradeLogAbi,
+      functionName: "disputeNotesOf",
+      args: [tradeId],
+    });
+    expect(notes).toEqual({ reason, response: reply });
   });
 });

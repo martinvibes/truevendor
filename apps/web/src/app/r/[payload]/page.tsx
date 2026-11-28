@@ -102,13 +102,7 @@ export default async function ReceiptPage({ params }: Props) {
 
       {!recorded && <ConfirmDelivery payload={payload} sellerName={sellerName} />}
       {trade && (
-        <DisputePanel
-          tradeId={trade.tradeId}
-          buyer={receipt.buyer}
-          sellerName={sellerName}
-          dispute={trade.dispute}
-          disputeClosesAt={trade.disputeClosesAt}
-        />
+        <DisputePanel trade={trade} sellerName={sellerName} />
       )}
     </article>
   );

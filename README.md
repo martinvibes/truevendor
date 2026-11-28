@@ -47,7 +47,7 @@ sequenceDiagram
 - **Pages are bound with bio codes.** The code is derived from (chain, registry, seller wallet, platform, handle). A copycat requesting the same handle from their own wallet gets a different code, which they can't place in the real seller's bio. Each handle can be bound to only one seller at a time, and bindings expire after 180 days because handles get sold and hijacked.
 - **WhatsApp numbers never go on-chain.** The registry stores an HMAC-SHA256 commitment under a server pepper (an 11-digit number space is trivial to brute-force from a plain hash) plus a masked hint such as `+234 *** *** 4567`.
 - **Look-alikes are caught.** Handles are compared with homoglyph folding (`0`→`o`, `rn`→`m`), separator and affix rules, and Damerau–Levenshtein distance. Addresses are compared on their first and last characters, the way poisoning attacks imitate them.
-- **The track record can't be faked by one side.** A seller's delivery count comes only from EIP-712 receipts signed by both seller and buyer. It shows distinct buyers, so 40 receipts from one wallet look like one buyer, and buyers can open disputes for 60 days.
+- **The track record can't be faked by one side.** A seller's delivery count comes only from EIP-712 receipts signed by both seller and buyer. It shows distinct buyers, so 40 receipts from one wallet look like one buyer. Buyers can open a dispute for 60 days, and the seller can reply in public.
 - **Everything is gasless.** Sellers and buyers sign; the relayer submits through an OpenZeppelin `ERC2771Forwarder`. The relay only forwards an allowlisted set of calls, simulates each one as the signer first, and rate-limits by IP and by sender.
 
 ## What's in the box
@@ -90,7 +90,7 @@ The setup script uses only anvil's public development keys. It deploys the full 
 ## Tests
 
 ```bash
-pnpm contracts:test   # 85 Foundry tests (unit, fuzz, gasless flows); fork tests run with QIE_RPC_URL set
+pnpm contracts:test   # 88 Foundry tests (unit, fuzz, gasless flows); fork tests run with QIE_RPC_URL set
 pnpm test             # 141 core unit tests
 # End to end through the HTTP API on the fork (app running):
 E2E_BASE_URL=http://localhost:3000 FORK_RPC_URL=http://127.0.0.1:8545 pnpm --filter @truevendor/web test

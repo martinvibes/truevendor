@@ -39,7 +39,8 @@ Receipt(address vendor, address buyer, bytes32 orderHash, uint128 amount, bytes8
 - `orderHash = keccak256(abi.encode("truevendor:order:v1", description, salt))`. The description and salt stay in the receipt link, not on-chain.
 - Each (vendor, orderHash) can be recorded once. Self-trades, unregistered sellers and expired receipts revert.
 - Per-seller stats (trades, distinct buyers, open and total disputes, first and last trade) are maintained on write, so reading a profile costs one call.
-- The buyer can open a dispute within 60 days (the receipt page finds the trade with `tradeIdOf(vendor, orderHash)`) and withdraw it later; the seller can respond publicly.
+- The buyer can open a dispute within 60 days (the receipt page finds the trade with `tradeIdOf(vendor, orderHash)`) and withdraw it later. The seller replies publicly from the dashboard, which lists their deliveries with `tradeIdsOf`; replying again replaces the reply.
+- The buyer's reason and the seller's latest reply are kept in storage (`disputeNotesOf`) as well as in events. QIE's public RPCs serve `eth_getLogs` at most 10,000 blocks (about 10 hours) per call, so reading text from storage keeps the app free of an event indexer.
 
 ### Gas sponsorship
 
@@ -57,7 +58,7 @@ Without a relayer key the app falls back to the user's wallet sending the same c
 - `identifiers.ts` turns anything a buyer might paste into a typed identifier: profile URLs for six platforms, `@handles`, `wa.me` links, Nigerian and international numbers, EVM, TRON, Bitcoin and Solana addresses, and `.qie` names. It catches mistyped addresses (wrong length, failed TRON or bech32 checksums) with a specific message.
 - `lookalike.ts` folds confusables into a skeleton (`0→o`, `1/i→l`, `rn→m`, `vv→w`, `cl→d`, Cyrillic look-alikes, separators removed), then classifies a near-miss as `separator`, `homoglyph`, `affix` or `typo` (Damerau–Levenshtein, stricter for short handles). `isPoisonedLookalike` flags addresses that share the first and last characters but differ in between.
 - `verdict.ts` is pure: `(identifier, RegistrySnapshot, now) → Verdict`. An exact active binding is a match, and an expired or revoked binding, or a seller whose QIE ID moved, downgrades to unverified. Otherwise look-alikes produce a close match with up to three suggestions. `confirmPayee` first requires the seller to match, then checks the payee against that seller's bindings, wallet and QIE ID payout records.
-- `registry.ts` reads the whole registry in a handful of batched, paged calls and joins it with live QIE ID payout records into a `RegistrySnapshot`.
+- `registry.ts` reads the whole registry in a handful of batched, paged calls and joins it with live QIE ID payout records into a `RegistrySnapshot`. `loadTrades` and `loadTrade` read a seller's deliveries with any dispute text.
 - `receipts.ts` and `verification.ts` hold the receipt typed data, the link codec and bio-code derivation, shared by browser and server.
 
 ## Web app

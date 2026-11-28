@@ -4,12 +4,15 @@ import { tradeLogAbi, trueVendorRegistryAbi } from "./abi/generated";
 import type { TrueVendorDeployment } from "./contracts";
 import { platformFromIndex } from "./platforms";
 import { QieIdClient } from "./qieId";
+import { decodeCurrency } from "./receipts";
 import {
+  DISPUTE_STATUSES,
   REQUEST_STATUSES,
   type BindingRequestView,
   type BindingView,
   type RegistrySnapshot,
   type TrackRecord,
+  type TradeView,
   type VendorProfile,
 } from "./types";
 
@@ -21,6 +24,7 @@ const PAGE_SIZE = 200n;
  */
 export class TrueVendorReader {
   readonly qieId: QieIdClient;
+  private disputeWindow: Promise<bigint> | null = null;
 
   constructor(
     private readonly client: PublicClient,
@@ -90,6 +94,49 @@ export class TrueVendorReader {
         display: r.display,
       }))
       .reverse();
+  }
+
+  /** One recorded trade with its dispute text. */
+  async loadTrade(tradeId: number): Promise<TradeView> {
+    const id = BigInt(tradeId);
+    this.disputeWindow ??= this.client.readContract({ ...this.tradeLog, functionName: "DISPUTE_WINDOW" });
+    const [trade, window] = await Promise.all([
+      this.client.readContract({ ...this.tradeLog, functionName: "getTrade", args: [id] }),
+      this.disputeWindow,
+    ]);
+    const dispute = DISPUTE_STATUSES[trade.dispute] ?? "none";
+    const notes =
+      dispute === "none"
+        ? { reason: "", response: "" }
+        : await this.client.readContract({ ...this.tradeLog, functionName: "disputeNotesOf", args: [id] });
+    return {
+      id: tradeId,
+      vendor: trade.vendor,
+      buyer: trade.buyer,
+      orderHash: trade.orderHash,
+      amount: trade.amount,
+      currency: decodeCurrency(trade.currency),
+      recordedAt: Number(trade.recordedAt),
+      dispute,
+      disputeClosesAt: Number(trade.recordedAt + window),
+      reason: notes.reason,
+      response: notes.response,
+    };
+  }
+
+  /** A vendor's most recent co-signed deliveries, newest first. */
+  async loadTrades(vendor: Address, limit = 20): Promise<TradeView[]> {
+    const stats = await this.client.readContract({ ...this.tradeLog, functionName: "statsOf", args: [vendor] });
+    const count = BigInt(stats.trades);
+    const take = BigInt(Math.min(limit, Number(PAGE_SIZE)));
+    const offset = count > take ? count - take : 0n;
+    const ids = await this.client.readContract({
+      ...this.tradeLog,
+      functionName: "tradeIdsOf",
+      args: [vendor, offset, take],
+    });
+    const trades = await Promise.all(ids.map((id) => this.loadTrade(Number(id))));
+    return trades.reverse();
   }
 
   private async vendorAddresses(): Promise<Address[]> {

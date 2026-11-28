@@ -64,6 +64,26 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export const DISPUTE_STATUSES = ["none", "open", "withdrawn"] as const;
 export type DisputeStatus = (typeof DISPUTE_STATUSES)[number];
 
+/** A delivery receipt recorded on-chain, with any dispute about it. */
+export interface TradeView {
+  id: number;
+  vendor: Address;
+  buyer: Address;
+  orderHash: Hex;
+  /** Minor units of `currency`; 0 when undisclosed. */
+  amount: bigint;
+  /** e.g. "NGN"; empty when undisclosed. */
+  currency: string;
+  recordedAt: number;
+  dispute: DisputeStatus;
+  /** Unix seconds after which the buyer can no longer open a dispute. */
+  disputeClosesAt: number;
+  /** The buyer's reason; empty unless disputed. */
+  reason: string;
+  /** The seller's latest public reply; empty if they haven't replied. */
+  response: string;
+}
+
 export interface BindingRequestView {
   id: number;
   vendor: Address;
