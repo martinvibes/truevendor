@@ -26,6 +26,7 @@ const customRpc = process.env.NEXT_PUBLIC_QIE_RPC_URL;
 export const rpcUrls: readonly string[] = customRpc ? [customRpc] : QIE_RPC_URLS;
 
 export const SITE_NAME = "TrueVendor";
+export const SOURCE_URL = "https://github.com/martinvibes/truevendor";
 export const SITE_DESCRIPTION =
   "Check an Instagram, TikTok or WhatsApp seller before you pay. Free, instant, on QIE.";
 

@@ -1,7 +1,7 @@
 import { explorerAddressUrl } from "@truevendor/core";
 import Link from "next/link";
 
-import { deployment } from "@/lib/config";
+import { deployment, SOURCE_URL } from "@/lib/config";
 
 export function SiteFooter() {
   return (
@@ -25,7 +25,7 @@ export function SiteFooter() {
             </Link>
           </li>
           <li>
-            <a className="underline underline-offset-4 hover:text-ink" href="https://github.com/martinvibes/truevendor">
+            <a className="underline underline-offset-4 hover:text-ink" href={SOURCE_URL}>
               Source code
             </a>
           </li>
