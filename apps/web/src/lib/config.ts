@@ -31,3 +31,6 @@ export const SITE_DESCRIPTION =
 
 /** Default lifetime of a verified channel before the seller must re-verify. */
 export const BINDING_TTL_DAYS = 180;
+
+/** WhatsApp number (digits with country code) sellers message to verify a WhatsApp channel. */
+export const VERIFY_WHATSAPP = process.env.NEXT_PUBLIC_VERIFY_WHATSAPP?.replace(/\D/g, "") || null;
