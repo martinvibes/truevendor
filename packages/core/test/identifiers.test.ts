@@ -36,6 +36,9 @@ describe("parseIdentifier", () => {
     ["0123456789", "Bank account numbers"],
     ["hello world!", "Paste a username"],
     ["x".repeat(201), "too long"],
+    ["0x3C44ffff99999999999999999999999999993BC", "39 characters after 0x instead of 40"],
+    ["TUNGxJisrxezhZaHcJCQn4mmnaE6vZnQ6h", "TRON address fails its checksum"],
+    ["bc1q862t69r2c8ffmpdnq80y2h0wfrkrdw9hjcw5cx", "Bitcoin address fails its checksum"],
   ])("rejects %j with a helpful reason", (input, reason) => {
     const result = parseIdentifier(input);
     expect(result.kind).toBe("unknown");

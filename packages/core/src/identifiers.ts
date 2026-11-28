@@ -63,6 +63,9 @@ export function parseIdentifier(input: string): Identifier {
   const address = detectAddress(raw);
   if (address) return { kind: "address", chain: address.chain, address: address.address, raw };
 
+  const typo = addressTypo(raw);
+  if (typo) return { kind: "unknown", raw, reason: typo };
+
   const withoutScheme = raw.replace(/^https?:\/\//i, "");
   const whatsapp = WHATSAPP_URL.exec(withoutScheme);
   if (whatsapp?.[1]) {
@@ -113,6 +116,23 @@ export function parseIdentifier(input: string): Identifier {
     raw,
     reason: "Paste a username, profile link, phone number, .qie name or wallet address.",
   };
+}
+
+/**
+ * Something shaped like a payout address that fails validation. Truncated or edited
+ * addresses are a classic way to misdirect a payment, so say so instead of guessing.
+ */
+function addressTypo(raw: string): string | null {
+  if (/^0x[0-9a-f]+$/i.test(raw)) {
+    return `That wallet address has ${raw.length - 2} characters after 0x instead of 40. Copy it again from the chat. Don't pay an address you had to fix by hand.`;
+  }
+  if (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(raw)) {
+    return "That TRON address fails its checksum, so at least one character is wrong. Copy it again from the chat.";
+  }
+  if (/^bc1[02-9ac-hj-np-z]{8,87}$/i.test(raw)) {
+    return "That Bitcoin address fails its checksum, so at least one character is wrong. Copy it again from the chat.";
+  }
+  return null;
 }
 
 /** Platforms a bare handle could belong to. */
