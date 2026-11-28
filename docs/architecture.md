@@ -39,7 +39,7 @@ Receipt(address vendor, address buyer, bytes32 orderHash, uint128 amount, bytes8
 - `orderHash = keccak256(abi.encode("truevendor:order:v1", description, salt))`. The description and salt stay in the receipt link, not on-chain.
 - Each (vendor, orderHash) can be recorded once. Self-trades, unregistered sellers and expired receipts revert.
 - Per-seller stats (trades, distinct buyers, open and total disputes, first and last trade) are maintained on write, so reading a profile costs one call.
-- The buyer can open a dispute within 60 days and withdraw it later; the seller can respond publicly.
+- The buyer can open a dispute within 60 days (the receipt page finds the trade with `tradeIdOf(vendor, orderHash)`) and withdraw it later; the seller can respond publicly.
 
 ### Gas sponsorship
 

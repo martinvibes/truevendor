@@ -60,6 +60,10 @@ export interface RegistrySnapshot {
 export const REQUEST_STATUSES = ["none", "pending", "approved", "rejected", "cancelled"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
+/** Mirrors `ITradeLog.DisputeStatus`. */
+export const DISPUTE_STATUSES = ["none", "open", "withdrawn"] as const;
+export type DisputeStatus = (typeof DISPUTE_STATUSES)[number];
+
 export interface BindingRequestView {
   id: number;
   vendor: Address;

@@ -50,6 +50,20 @@ contract TradeLogTest is BaseTest {
         assertEq(stats.firstTradeAt, block.timestamp);
         assertTrue(tradeLog.hasTraded(vendor, buyer));
         assertTrue(tradeLog.isOrderRecorded(vendor, ORDER));
+        assertEq(tradeLog.tradeIdOf(vendor, ORDER), tradeId);
+    }
+
+    function test_tradeIdOfFindsEachOrderAndRejectsUnknown() public {
+        bytes32 second = keccak256("order-002");
+        _recordTrade(ORDER);
+        uint256 secondId = _recordTrade(second);
+        assertEq(tradeLog.tradeIdOf(vendor, ORDER), 0);
+        assertEq(tradeLog.tradeIdOf(vendor, second), secondId);
+
+        bytes32 unknown = keccak256("never-recorded");
+        assertFalse(tradeLog.isOrderRecorded(vendor, unknown));
+        vm.expectRevert(abi.encodeWithSelector(ITradeLog.UnknownOrder.selector, vendor, unknown));
+        tradeLog.tradeIdOf(vendor, unknown);
     }
 
     function test_anyoneCanRelayAFullySignedReceipt() public {

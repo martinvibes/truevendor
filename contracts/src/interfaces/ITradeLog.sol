@@ -65,6 +65,7 @@ interface ITradeLog {
     error InvalidBuyerSignature();
     error OrderAlreadyRecorded(bytes32 orderHash);
     error UnknownTrade(uint256 tradeId);
+    error UnknownOrder(address vendor, bytes32 orderHash);
     error NotBuyer(uint256 tradeId);
     error NotVendor(uint256 tradeId);
     error DisputeWindowClosed(uint256 tradeId);
@@ -95,6 +96,10 @@ interface ITradeLog {
     function hasTraded(address vendor, address buyer) external view returns (bool);
 
     function isOrderRecorded(address vendor, bytes32 orderHash) external view returns (bool);
+
+    /// @notice The trade recorded for a vendor's order, so a buyer holding the receipt link can
+    ///         find it to open a dispute. Reverts with {UnknownOrder} if it was never recorded.
+    function tradeIdOf(address vendor, bytes32 orderHash) external view returns (uint256);
 
     function tradeIdsOf(address vendor, uint256 offset, uint256 limit)
         external

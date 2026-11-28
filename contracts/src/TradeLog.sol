@@ -31,7 +31,9 @@ contract TradeLog is ITradeLog, EIP712, ERC2771Context {
     mapping(address vendor => VendorStats) private _stats;
     mapping(address vendor => uint256[] tradeIds) private _vendorTrades;
     mapping(address vendor => mapping(address buyer => bool)) private _hasTraded;
-    mapping(address vendor => mapping(bytes32 orderHash => bool)) private _orderRecorded;
+    /// @dev Stored as `tradeId + 1` so that 0 means "not recorded".
+    mapping(address vendor => mapping(bytes32 orderHash => uint256 tradeIdPlusOne)) private
+        _tradeByOrder;
 
     constructor(ITrueVendorRegistry registry_, address trustedForwarder_)
         EIP712("TrueVendor TradeLog", "1")
@@ -57,7 +59,7 @@ contract TradeLog is ITradeLog, EIP712, ERC2771Context {
         if (receipt.buyer == address(0)) revert ZeroAddress();
         if (receipt.vendor == receipt.buyer) revert SelfTrade();
         if (!registry.isRegistered(receipt.vendor)) revert VendorNotRegistered(receipt.vendor);
-        if (_orderRecorded[receipt.vendor][receipt.orderHash]) {
+        if (_tradeByOrder[receipt.vendor][receipt.orderHash] != 0) {
             revert OrderAlreadyRecorded(receipt.orderHash);
         }
 
@@ -69,8 +71,8 @@ contract TradeLog is ITradeLog, EIP712, ERC2771Context {
             revert InvalidBuyerSignature();
         }
 
-        _orderRecorded[receipt.vendor][receipt.orderHash] = true;
         tradeId = _trades.length;
+        _tradeByOrder[receipt.vendor][receipt.orderHash] = tradeId + 1;
         uint64 nowTs = uint64(block.timestamp);
         _trades.push(
             Trade({
@@ -167,7 +169,14 @@ contract TradeLog is ITradeLog, EIP712, ERC2771Context {
     }
 
     function isOrderRecorded(address vendor, bytes32 orderHash) external view returns (bool) {
-        return _orderRecorded[vendor][orderHash];
+        return _tradeByOrder[vendor][orderHash] != 0;
+    }
+
+    /// @inheritdoc ITradeLog
+    function tradeIdOf(address vendor, bytes32 orderHash) external view returns (uint256) {
+        uint256 idPlusOne = _tradeByOrder[vendor][orderHash];
+        if (idPlusOne == 0) revert UnknownOrder(vendor, orderHash);
+        return idPlusOne - 1;
     }
 
     function tradeIdsOf(address vendor, uint256 offset, uint256 limit)

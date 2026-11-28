@@ -10,10 +10,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ConfirmDelivery } from "@/components/receipt/ConfirmDelivery";
+import { DisputePanel } from "@/components/receipt/DisputePanel";
 import { SignalList } from "@/components/SignalList";
 import { profilePath } from "@/lib/api";
 import { getReader } from "@/server/chain";
-import { checkOffer } from "@/server/receipts";
+import { checkOffer, recordedTrade } from "@/server/receipts";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,10 @@ export default async function ReceiptPage({ params }: Props) {
 
   const { offer, recorded } = check;
   const { receipt } = offer;
-  const vendor = await getReader().loadVendor(receipt.vendor);
+  const [vendor, trade] = await Promise.all([
+    getReader().loadVendor(receipt.vendor),
+    recorded ? recordedTrade(offer) : null,
+  ]);
   const sellerName = vendor?.qieName || shortenAddress(receipt.vendor);
   const amount = formatAmount(receipt.amount, decodeCurrency(receipt.currency));
 
@@ -97,6 +101,15 @@ export default async function ReceiptPage({ params }: Props) {
       )}
 
       {!recorded && <ConfirmDelivery payload={payload} sellerName={sellerName} />}
+      {trade && (
+        <DisputePanel
+          tradeId={trade.tradeId}
+          buyer={receipt.buyer}
+          sellerName={sellerName}
+          dispute={trade.dispute}
+          disputeClosesAt={trade.disputeClosesAt}
+        />
+      )}
     </article>
   );
 }
