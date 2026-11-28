@@ -42,6 +42,7 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   SubjectBoundToOtherVendor: "Another verified seller already holds this page.",
   RequestNotPending: "This request was already decided.",
   NotRequestOwner: "Only the seller who made this request can cancel it.",
+  RequestAlreadyPending: "This page is already waiting for review.",
   BindingNotActive: "This page isn't verified any more.",
   NotAuthorizedToRevoke: "You can't remove this page.",
   ReasonTooLong: "Keep the reason under 280 characters.",

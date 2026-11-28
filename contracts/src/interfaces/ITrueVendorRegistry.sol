@@ -103,6 +103,7 @@ interface ITrueVendorRegistry {
     error UnknownRequest(uint256 requestId);
     error RequestNotPending(uint256 requestId, RequestStatus status);
     error NotRequestOwner(uint256 requestId);
+    error RequestAlreadyPending(uint256 requestId);
     error SubjectBoundToOtherVendor(bytes32 key, address vendor);
     error BindingNotActive(bytes32 key);
     error NotAuthorizedToRevoke(bytes32 key, address caller);

@@ -171,6 +171,11 @@ run("TrueVendor on a QIE Mainnet fork", () => {
       args: [PLATFORM_INFO.instagram.index, handleSubject(HANDLE), HANDLE],
     });
     await mined((await sponsored(seller, deployment.registry, data)).body.hash);
+
+    const duplicate = await sponsored(seller, deployment.registry, data);
+    expect(duplicate.status).toBe(422);
+    expect(JSON.stringify(duplicate.body)).toContain("already waiting for review");
+
     await approveLatestRequest();
 
     const verdict = await check(`https://instagram.com/${HANDLE}`);

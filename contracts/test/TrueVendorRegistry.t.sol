@@ -232,6 +232,38 @@ contract TrueVendorRegistryTest is BaseTest {
         _approve(id);
     }
 
+    function test_duplicateRequestForSameChannelIsRejected() public {
+        _register(vendor, VENDOR_NAME);
+        uint256 id = _request(vendor, INSTAGRAM, HANDLE);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(ITrueVendorRegistry.RequestAlreadyPending.selector, id)
+        );
+        _request(vendor, INSTAGRAM, HANDLE);
+
+        // A different platform, or another vendor's claim on the same handle, is independent.
+        _request(vendor, ITrueVendorRegistry.Platform.TikTok, HANDLE);
+        _register(clone, CLONE_NAME);
+        _request(clone, INSTAGRAM, HANDLE);
+    }
+
+    function test_decidedRequestFreesTheChannelForANewRequest() public {
+        _register(vendor, VENDOR_NAME);
+
+        uint256 cancelled = _request(vendor, INSTAGRAM, HANDLE);
+        vm.prank(vendor);
+        registry.cancelRequest(cancelled);
+
+        uint256 rejected = _request(vendor, INSTAGRAM, HANDLE);
+        vm.prank(attester);
+        registry.rejectRequest(rejected, "code not found in bio");
+
+        _approve(_request(vendor, INSTAGRAM, HANDLE));
+        // Renewal before expiry is a fresh request.
+        _request(vendor, INSTAGRAM, HANDLE);
+        assertEq(registry.requestCount(), 4);
+    }
+
     function test_getRequestRevertsForUnknownId() public {
         vm.expectRevert(abi.encodeWithSelector(ITrueVendorRegistry.UnknownRequest.selector, 7));
         registry.getRequest(7);

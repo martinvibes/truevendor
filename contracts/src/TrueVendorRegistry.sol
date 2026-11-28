@@ -47,6 +47,9 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
     mapping(address vendor => mapping(bytes32 key => bool listed)) private _listedForVendor;
 
     BindingRequest[] private _requests;
+    /// @dev Open request per vendor and channel, stored as `requestId + 1` (0 = none). Keeps the
+    ///      attester queue free of duplicates.
+    mapping(address vendor => mapping(bytes32 key => uint256 requestIdPlusOne)) private _openRequest;
 
     modifier onlyAttester() {
         address sender = _msgSender();
@@ -138,8 +141,12 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
         address vendor = _msgSender();
         if (_vendors[vendor].registeredAt == 0) revert NotRegistered(vendor);
         _validateSubject(platform, subject, display);
+        bytes32 key = _bindingKey(platform, subject);
+        uint256 open = _openRequest[vendor][key];
+        if (open != 0) revert RequestAlreadyPending(open - 1);
 
         requestId = _requests.length;
+        _openRequest[vendor][key] = requestId + 1;
         _requests.push(
             BindingRequest({
                 vendor: vendor,
@@ -159,9 +166,7 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
     function cancelRequest(uint256 requestId) external {
         BindingRequest storage request = _pendingRequest(requestId);
         if (request.vendor != _msgSender()) revert NotRequestOwner(requestId);
-        request.status = RequestStatus.Cancelled;
-        request.decidedAt = uint64(block.timestamp);
-        request.decidedBy = _msgSender();
+        _close(request, RequestStatus.Cancelled);
         emit BindingRequestCancelled(requestId);
     }
 
@@ -207,19 +212,14 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
             display: request.display
         });
 
-        request.status = RequestStatus.Approved;
-        request.decidedAt = uint64(block.timestamp);
-        request.decidedBy = attester;
+        _close(request, RequestStatus.Approved);
         emit HandleBound(key, request.vendor, attester, requestId, expiresAt);
     }
 
     /// @notice Rejects a pending request, e.g. when the verification code was not found.
     function rejectRequest(uint256 requestId, string calldata reason) external onlyAttester {
         if (bytes(reason).length > MAX_REASON_LENGTH) revert ReasonTooLong();
-        BindingRequest storage request = _pendingRequest(requestId);
-        request.status = RequestStatus.Rejected;
-        request.decidedAt = uint64(block.timestamp);
-        request.decidedBy = _msgSender();
+        _close(_pendingRequest(requestId), RequestStatus.Rejected);
         emit BindingRequestRejected(requestId, _msgSender(), reason);
     }
 
@@ -365,6 +365,14 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
     function _isActive(Binding storage binding) private view returns (bool) {
         return
             binding.vendor != address(0) && !binding.revoked && binding.expiresAt > block.timestamp;
+    }
+
+    /// @dev Records the decision on a pending request and frees its channel for a new request.
+    function _close(BindingRequest storage request, RequestStatus status) private {
+        request.status = status;
+        request.decidedAt = uint64(block.timestamp);
+        request.decidedBy = _msgSender();
+        delete _openRequest[request.vendor][_bindingKey(request.platform, request.subject)];
     }
 
     function _pendingRequest(uint256 requestId) private view returns (BindingRequest storage) {

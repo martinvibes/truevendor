@@ -1223,6 +1223,17 @@ export const trueVendorRegistryAbi = [
   },
   {
     "type": "error",
+    "name": "RequestAlreadyPending",
+    "inputs": [
+      {
+        "name": "requestId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "RequestNotPending",
     "inputs": [
       {
