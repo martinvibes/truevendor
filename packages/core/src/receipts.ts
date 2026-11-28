@@ -78,8 +78,9 @@ export function encodeCurrency(code: string): Hex {
   return stringToHex(code, { size: 8 });
 }
 
+/** The currency code, or "" when undisclosed (all zero bytes). */
 export function decodeCurrency(value: Hex): string {
-  return hexToString(value, { size: 8 });
+  return hexToString(value, { size: 8 }).replace(/\0+$/, "");
 }
 
 /**

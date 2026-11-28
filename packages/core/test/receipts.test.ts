@@ -115,6 +115,7 @@ describe("amounts and currencies", () => {
   it("encodes currency codes as bytes8", () => {
     expect(encodeCurrency("NGN")).toBe("0x4e474e0000000000");
     expect(decodeCurrency(encodeCurrency("USDT"))).toBe("USDT");
+    expect(decodeCurrency("0x0000000000000000"), "undisclosed").toBe("");
     expect(() => encodeCurrency("ngn")).toThrow();
   });
 });
