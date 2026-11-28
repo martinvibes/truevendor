@@ -1,4 +1,4 @@
-import { explorerAddressUrl, normalizeQieName, vendorSignals, type VendorProfile } from "@truevendor/core";
+import { explorerAddressUrl, vendorSignals } from "@truevendor/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -7,8 +7,9 @@ import { CopyButton } from "@/components/CopyButton";
 import { PayoutList } from "@/components/PayoutList";
 import { SignalList } from "@/components/SignalList";
 import { toApiVendor } from "@/lib/api";
-import { getReader } from "@/server/chain";
+import { SITE_NAME } from "@/lib/config";
 import { requestOrigin } from "@/server/origin";
+import { vendorByName } from "@/server/vendorByName";
 
 export const dynamic = "force-dynamic";
 
@@ -16,23 +17,49 @@ interface Props {
   params: Promise<{ name: string }>;
 }
 
-async function load(rawName: string): Promise<{ name: string | null; vendor: VendorProfile | null }> {
-  const name = normalizeQieName(decodeURIComponent(rawName));
-  if (!name) return { name: null, vendor: null };
-  const reader = getReader();
-  const address = await reader.vendorOfName(name);
-  return { name, vendor: address ? await reader.loadVendor(address) : null };
+/** Sets the page title and the text WhatsApp, Instagram and X show beside the link preview. */
+function preview(title: string, description: string, indexable: boolean): Metadata {
+  return {
+    title,
+    description,
+    openGraph: { title, description, siteName: SITE_NAME, type: "website" },
+    twitter: { title, description },
+    ...(indexable ? {} : { robots: { index: false } }),
+  };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { name } = await params;
-  const qieName = normalizeQieName(decodeURIComponent(name)) ?? "Seller";
-  return { title: qieName, description: `Verified pages and payout addresses for ${qieName} on TrueVendor.` };
+  const { name: segment } = await params;
+  const lookup = await vendorByName(segment).catch(() => null);
+  // Chain unreachable: fall back to the site-wide preview rather than guess either way.
+  if (!lookup) return { robots: { index: false } };
+
+  // Link previews must never make an unregistered or moved name look verified.
+  const { name, vendor } = lookup;
+  if (!name || !vendor) {
+    return preview(
+      "Not a verified seller",
+      "This link doesn't belong to a verified TrueVendor seller. Don't pay up front.",
+      false,
+    );
+  }
+  if (!vendor.nameCurrent) {
+    return preview(
+      `${vendor.qieName}: don't pay yet`,
+      `${vendor.qieName} now points to a different wallet. Don't pay until the seller re-verifies.`,
+      false,
+    );
+  }
+  return preview(
+    `${vendor.qieName}: verified seller`,
+    `Verified pages and payout addresses for ${vendor.qieName} on TrueVendor. Check before you pay.`,
+    true,
+  );
 }
 
 export default async function VendorPage({ params }: Props) {
-  const { name: raw } = await params;
-  const { name, vendor } = await load(raw);
+  const { name: segment } = await params;
+  const { name, vendor } = await vendorByName(segment);
 
   if (!name || !vendor) {
     return (

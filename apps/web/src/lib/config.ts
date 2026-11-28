@@ -27,6 +27,20 @@ export const rpcUrls: readonly string[] = customRpc ? [customRpc] : QIE_RPC_URLS
 
 export const SITE_NAME = "TrueVendor";
 export const SOURCE_URL = "https://github.com/martinvibes/truevendor";
+
+/**
+ * Public origin used to make link-preview image URLs absolute. On Vercel, Next.js infers it;
+ * set NEXT_PUBLIC_SITE_URL when hosting elsewhere.
+ */
+export const SITE_URL = (() => {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!raw) return undefined;
+  try {
+    return new URL(raw);
+  } catch {
+    return undefined;
+  }
+})();
 export const SITE_DESCRIPTION =
   "Check an Instagram, TikTok or WhatsApp seller before you pay. Free, instant, on QIE.";
 
