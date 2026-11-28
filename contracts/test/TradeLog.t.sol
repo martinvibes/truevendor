@@ -268,4 +268,29 @@ contract TradeLogTest is BaseTest {
         assertEq(stats.distinctBuyers, buyers);
         assertEq(stats.trades, uint32(buyers) * repeats);
     }
+
+    // =======================================================================================
+    // Cross-language compatibility
+    // =======================================================================================
+
+    /// @dev Same inputs and expected digest as `GOLDEN` in packages/core/test/receipts.test.ts,
+    ///      so the web app's EIP-712 encoding can never silently drift from the contract's.
+    function test_receiptDigestMatchesTypeScript() public {
+        address where = 0x00000000000000000000000000000000007EAd10;
+        vm.chainId(1990);
+        deployCodeTo("TradeLog.sol:TradeLog", abi.encode(registry, address(forwarder)), where);
+
+        ITradeLog.Receipt memory receipt = ITradeLog.Receipt({
+            vendor: address(0xA11CE),
+            buyer: address(0xB0B),
+            orderHash: keccak256("order-1"),
+            amount: 2_500_000,
+            currency: bytes8("NGN"),
+            deadline: 1_767_830_400
+        });
+        assertEq(
+            TradeLog(where).receiptDigest(receipt),
+            0xd28fa0b57e118b4e70beea3a80c2606153bcf7bd7385bfed68b87ddc69ca4dc8
+        );
+    }
 }
