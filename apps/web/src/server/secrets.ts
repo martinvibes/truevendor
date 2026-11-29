@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createPhoneCommitter } from "@truevendor/core/server";
+import { createBankAccountCommitter, createPhoneCommitter } from "@truevendor/core/server";
 import type { Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
@@ -13,6 +13,20 @@ export function phoneCommitment(): ((e164: string) => Hex) | null {
     committer = pepper ? createPhoneCommitter(pepper) : null;
   }
   return committer;
+}
+
+let bankCommitter: ((nuban: string) => Hex) | null | undefined;
+
+/**
+ * HMAC committer for bank account numbers, or `null` when `PHONE_PEPPER` is not set. It shares
+ * the phone pepper; a separate tag keeps the two kinds of subject apart.
+ */
+export function bankAccountCommitment(): ((nuban: string) => Hex) | null {
+  if (bankCommitter === undefined) {
+    const pepper = process.env.PHONE_PEPPER;
+    bankCommitter = pepper ? createBankAccountCommitter(pepper) : null;
+  }
+  return bankCommitter;
 }
 
 let relayer: PrivateKeyAccount | null | undefined;

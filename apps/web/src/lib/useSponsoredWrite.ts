@@ -10,6 +10,8 @@ import {
   protectedPayAbi,
   QUSDC_ADDRESS,
   receiptTypedData,
+  trueVendorRegistryAbi,
+  type BankId,
   type QieQuote,
   type ReceiptOffer,
 } from "@truevendor/core";
@@ -275,3 +277,62 @@ export function useProtectedPay() {
 }
 
 export type ProtectedPayActions = NonNullable<ReturnType<typeof useProtectedPay>>;
+
+/** What `/api/bank-account` returns: the private subject and the label to publish with it. */
+export interface PreparedPayeeAccount {
+  subject: Hex;
+  /** e.g. "GTBank ····6789". */
+  display: string;
+  bank: BankId | null;
+}
+
+/** Inner-call gas for the registry's payee-account calls (measured at most ~145k). */
+const PAYEE_GAS = 250_000n;
+
+/**
+ * The connected seller's bank accounts. `add` sends the number to TrueVendor once to get its
+ * private subject and masked label (the number itself never goes on-chain), then publishes them
+ * with a sponsored `addPayeeAccount`. `remove` takes the subject from `ApiPayeeAccount`. Both
+ * resolve once mined. `null` when this deployment isn't configured.
+ */
+export function usePayeeAccounts() {
+  const send = useSponsoredWrite();
+
+  return useMemo(() => {
+    if (!deployment) return null;
+    const registry = deployment.registry;
+
+    /** Subject and label for an account number, without publishing anything. */
+    const prepare = async (account: string, bank?: string): Promise<PreparedPayeeAccount> => {
+      const response = await fetch("/api/bank-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account, bank: bank || undefined }),
+      });
+      const body = (await response.json()) as PreparedPayeeAccount | ApiError;
+      if ("error" in body) throw new ActionError(body.error.message);
+      return body;
+    };
+
+    const add = async (account: string, bank?: string): Promise<PreparedPayeeAccount & { hash: Hex }> => {
+      const prepared = await prepare(account, bank);
+      const data = encodeFunctionData({
+        abi: trueVendorRegistryAbi,
+        functionName: "addPayeeAccount",
+        args: [prepared.subject, prepared.display],
+      });
+      return { ...prepared, hash: await send(registry, data, PAYEE_GAS) };
+    };
+
+    const remove = (subject: Hex): Promise<Hex> =>
+      send(
+        registry,
+        encodeFunctionData({ abi: trueVendorRegistryAbi, functionName: "removePayeeAccount", args: [subject] }),
+        PAYEE_GAS,
+      );
+
+    return { prepare, add, remove };
+  }, [send]);
+}
+
+export type PayeeAccountActions = NonNullable<ReturnType<typeof usePayeeAccounts>>;

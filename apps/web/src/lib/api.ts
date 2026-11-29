@@ -1,16 +1,20 @@
 import {
+  bankName,
   ESCROW_STATUS_LABEL,
   escrowActions,
   formatAmount,
+  maskBankAccount,
   maskPhone,
   PROTECTED_CURRENCY,
   PAYOUT_CHAIN_LABEL,
   PLATFORM_INFO,
   shortenAddress,
+  type BankId,
   type EscrowActions,
   type EscrowStatus,
   type EscrowView,
   type Identifier,
+  type PayeeAccountView,
   type PayoutChain,
   type Platform,
   type QieQuote,
@@ -45,6 +49,20 @@ export interface ApiPayout {
   address: string;
 }
 
+/**
+ * A bank account the seller published themselves (no attester checks these). Only the masked
+ * label is public; `subject` is the keyed commitment, needed to remove it.
+ */
+export interface ApiPayeeAccount {
+  subject: Hex;
+  /** e.g. "GTBank ····6789". */
+  display: string;
+  bank: BankId | null;
+  bankName: string | null;
+  last4: string | null;
+  addedAt: number;
+}
+
 export interface ApiVendor {
   qieName: string;
   wallet: Address;
@@ -53,6 +71,7 @@ export interface ApiVendor {
   registeredAt: number;
   channels: ApiChannel[];
   payouts: ApiPayout[];
+  payeeAccounts: ApiPayeeAccount[];
   record: TrackRecord;
 }
 
@@ -69,7 +88,7 @@ export interface ApiSuggestion {
 
 export interface ApiInput {
   kind: Identifier["kind"];
-  /** Human label, e.g. "Instagram @ada_fashion". Phone numbers are masked. */
+  /** Human label, e.g. "Instagram @ada_fashion". Phone numbers and bank accounts are masked. */
   label: string;
   /** Comparable value (handle, address or name) used to show character differences. */
   value: string | null;
@@ -80,8 +99,10 @@ export interface ApiVerdict {
   headline: string;
   detail: string;
   input: ApiInput;
-  matchedBy: "channel" | "payout_address" | "wallet" | "qie_name" | null;
+  matchedBy: "channel" | "payout_address" | "wallet" | "qie_name" | "bank_account" | null;
   vendor: ApiVendor | null;
+  /** Bank account checks: every verified seller that published the account (empty otherwise). */
+  listedBy: { qieName: string; profileUrl: string }[];
   suggestions: ApiSuggestion[];
   signals: Signal[];
   /** What the engine checked, step by step, for "What we checked". */
@@ -193,6 +214,8 @@ export function describeInput(identifier: Identifier): ApiInput {
       };
     case "phone":
       return { kind: "phone", label: `WhatsApp ${maskPhone(identifier.e164)}`, value: null };
+    case "bankAccount":
+      return { kind: "bankAccount", label: maskBankAccount(identifier.nuban, identifier.bank), value: null };
     case "address":
       return {
         kind: "address",
@@ -231,7 +254,19 @@ export function toApiVendor(vendor: VendorProfile, origin: string): ApiVendor {
       };
     }),
     payouts: vendor.payouts.map((p) => ({ chain: p.chain, chainLabel: PAYOUT_CHAIN_LABEL[p.chain], address: p.address })),
+    payeeAccounts: (vendor.payeeAccounts ?? []).map(toApiPayeeAccount),
     record: vendor.record,
+  };
+}
+
+export function toApiPayeeAccount(account: PayeeAccountView): ApiPayeeAccount {
+  return {
+    subject: account.subject,
+    display: account.display,
+    bank: account.bank,
+    bankName: account.bank && bankName(account.bank),
+    last4: account.last4,
+    addedAt: account.addedAt,
   };
 }
 
@@ -240,6 +275,7 @@ const MATCHED_BY = {
   payout: "payout_address",
   wallet: "wallet",
   name: "qie_name",
+  bankAccount: "bank_account",
 } as const;
 
 export function toApiVerdict(
@@ -255,6 +291,7 @@ export function toApiVerdict(
     input: describeInput(verdict.identifier),
     matchedBy: verdict.via ? MATCHED_BY[verdict.via.type] : null,
     vendor: verdict.vendor ? toApiVendor(verdict.vendor, origin) : null,
+    listedBy: (verdict.listedBy ?? []).map((v) => ({ qieName: v.qieName, profileUrl: origin + profilePath(v.qieName) })),
     suggestions: verdict.suggestions.map((s) => ({
       qieName: s.vendor.qieName,
       profileUrl: origin + profilePath(s.vendor.qieName),

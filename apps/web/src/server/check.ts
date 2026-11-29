@@ -4,7 +4,7 @@ import { checkIdentifier, confirmPayee, payeeStep, traceOf } from "@truevendor/c
 
 import { toApiVendor, toApiVerdict, type ApiVendor, type ApiVerdict } from "@/lib/api";
 
-import { phoneCommitment } from "./secrets";
+import { bankAccountCommitment, phoneCommitment } from "./secrets";
 import { getSnapshot } from "./snapshot";
 
 /**
@@ -14,7 +14,10 @@ import { getSnapshot } from "./snapshot";
  */
 export async function runCheck(q: string, payee: string | undefined, origin: string): Promise<ApiVerdict> {
   const snapshot = await getSnapshot();
-  const options = { phoneCommitment: phoneCommitment() ?? undefined };
+  const options = {
+    phoneCommitment: phoneCommitment() ?? undefined,
+    bankAccountCommitment: bankAccountCommitment() ?? undefined,
+  };
   const seller = checkIdentifier(q, snapshot, options);
   const verdict = payee ? confirmPayee(q, payee, snapshot, options) : seller;
   const trace = traceOf(seller, snapshot);

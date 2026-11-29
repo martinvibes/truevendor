@@ -20,7 +20,14 @@ const bySender = new RateLimiter(10, 5);
  * neither is `fundWithQie` (it needs the buyer's own QIE as value).
  */
 const SPONSORED = {
-  registry: new Set(["register", "requestBinding", "cancelRequest", "revokeBinding"]),
+  registry: new Set([
+    "register",
+    "requestBinding",
+    "cancelRequest",
+    "revokeBinding",
+    "addPayeeAccount",
+    "removePayeeAccount",
+  ]),
   tradeLog: new Set(["openDispute", "withdrawDispute", "respond"]),
   protectedPay: new Set(["fund", "openDispute", "respond", "refund", "claim"]),
 } as const;

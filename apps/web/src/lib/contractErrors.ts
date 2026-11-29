@@ -30,6 +30,12 @@ export const FRIENDLY_ERRORS: Record<string, string> = {
   NoOpenDispute: "This dispute isn't open any more.",
   TextTooLong: "Keep it under 280 characters.",
   EmptyText: "Write something first.",
+  // Bank accounts
+  InvalidPayeeAccount: "That account couldn't be read. Enter the 10-digit number again.",
+  InvalidPayeeDisplay: "That account label is too long. Keep it under 48 characters.",
+  PayeeAccountExists: "This account is already on your profile.",
+  UnknownPayeeAccount: "That account isn't on your profile any more.",
+  TooManyPayeeAccounts: "You can list up to 10 bank accounts. Remove one first.",
   // ProtectedPay
   FundingPaused: "ProtectedPay isn't taking new payments right now. Try again later.",
   BuyerMismatch: "This payment link was made for a different buyer wallet.",

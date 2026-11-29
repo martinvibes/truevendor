@@ -127,11 +127,13 @@ function describe(verdict: ApiVerdict, query: string): { chip: Chip; text: strin
             : null;
       return { chip: { kind: "qie-id" }, text: input.value ?? input.label, fact };
     }
+    case "bankAccount": {
+      // The API masks the number ("GTBank ····6789"); never show what the buyer typed.
+      const fact = verdict.status === "match" && vendor ? `on ${vendor.qieName}'s profile` : null;
+      return { chip: { kind: "account" }, text: input.label, fact };
+    }
     case "unknown":
       return null;
-    default:
-      // Kinds added later (bank accounts) arrive with the label already masked by the API.
-      return { chip: { kind: "account" }, text: verdict.input.label, fact: null };
   }
 }
 

@@ -18,7 +18,7 @@ const CheckQuery = z.object({
 /**
  * Confirmation of Payee.
  *   GET  /api/v1/check?q=<seller>[&payee=<payment details>]
- *   POST /api/v1/check {"q": "...", "payee": "..."}   (preferred for phone numbers)
+ *   POST /api/v1/check {"q": "...", "payee": "..."}   (preferred for phone numbers and bank accounts)
  */
 async function handle(request: Request, input: unknown) {
   const limit = limiter.take(clientIp(request));
