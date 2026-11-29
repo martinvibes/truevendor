@@ -2,7 +2,7 @@
 
 **Check before you pay.** Confirmation of Payee for Instagram, WhatsApp and TikTok sellers, built on QIE ID and QIE Mainnet.
 
-A buyer pastes whatever the seller gave them: a profile link, a handle, a WhatsApp number, a wallet address. TrueVendor answers the way a bank's payee check does:
+A buyer pastes whatever the seller gave them: a profile link, a handle, a WhatsApp number, a bank account number, a wallet address. TrueVendor answers the way a bank's payee check does:
 
 | Verdict | Means |
 |---|---|
@@ -46,15 +46,17 @@ sequenceDiagram
 - **QIE ID is the root identity.** A seller registers with a `.qie` name, and the registry checks on-chain that the name resolves to the caller. Payout addresses (QIE/EVM, TRON, Bitcoin, Solana) are read live from the name's QIE ID records, so only the name's owner can change where buyers are told to pay. Payment can happen on any chain; QIE is where it is verified.
 - **Pages are bound with bio codes.** The code is derived from (chain, registry, seller wallet, platform, handle). A copycat requesting the same handle from their own wallet gets a different code, which they can't place in the real seller's bio. Each handle can be bound to only one seller at a time, and bindings expire after 180 days because handles get sold and hijacked.
 - **WhatsApp numbers never go on-chain.** The registry stores an HMAC-SHA256 commitment under a server pepper (an 11-digit number space is trivial to brute-force from a plain hash) plus a masked hint such as `+234 *** *** 4567`.
+- **Bank accounts are published by the seller, privately.** A seller adds the NUBANs they take transfers into. Only an HMAC commitment (under the same server pepper, with its own tag) and a masked label such as `GTBank ····6789` go on-chain. A buyer's account check matches when exactly one verified seller lists it; the payee check matches only the named seller's own list and calls out an account that copies the last four digits. Nobody attests these, so the result tells the buyer to compare the account name their bank shows.
 - **Look-alikes are caught.** Handles are compared with homoglyph folding (`0`→`o`, `rn`→`m`), separator and affix rules, and Damerau–Levenshtein distance. Addresses are compared on their first and last characters, the way poisoning attacks imitate them.
 - **The track record can't be faked by one side.** A seller's delivery count comes only from EIP-712 receipts signed by both seller and buyer. It shows distinct buyers, so 40 receipts from one wallet look like one buyer. Buyers can open a dispute for 60 days, and the seller can reply in public.
+- **ProtectedPay holds the money when a buyer wants it held.** The buyer funds the seller-signed receipt in QUSDC, or in native QIE swapped on QIEDEX within the QIE/USD oracle price. Confirming delivery releases it to the seller and records the co-signed trade; the seller can refund at any time and claim after the protection window; a dispute freezes it for a TrueVendor reviewer to settle.
 - **Everything is gasless.** Sellers and buyers sign; the relayer submits through an OpenZeppelin `ERC2771Forwarder`. The relay only forwards an allowlisted set of calls, simulates each one as the signer first, and rate-limits by IP and by sender.
 
 ## What's in the box
 
 | Path | What |
 |---|---|
-| [`contracts/`](contracts) | `TrueVendorRegistry`, `TradeLog`, `QieIdAdapter` (Solidity 0.8.24, Shanghai EVM). Foundry tests including fuzzing and a live QIE Mainnet fork suite. |
+| [`contracts/`](contracts) | `TrueVendorRegistry`, `TradeLog`, `ProtectedPay`, `QieIdAdapter` (Solidity 0.8.24, Shanghai EVM). Foundry tests including fuzzing and a live QIE Mainnet fork suite. |
 | [`packages/core/`](packages/core) | Framework-free TypeScript: identifier parsing, look-alike engine, QIE ID client, verdict engine, receipt encoding, bio codes. |
 | [`apps/web/`](apps/web) | Next.js 15 app: the buyer checker, seller profiles `/v/<name>`, seller dashboard `/sell`, receipt confirmation `/r/…`, attester console `/attest`, public API `/api/v1/check`. |
 | [`docs/`](docs) | [Architecture](docs/architecture.md), [threat model](docs/threat-model.md), [demo script](docs/demo.md). |
@@ -90,9 +92,10 @@ The setup script uses only anvil's public development keys. It deploys the full 
 ## Tests
 
 ```bash
-pnpm contracts:test   # 88 Foundry tests (unit, fuzz, gasless flows); fork tests run with QIE_RPC_URL set
-pnpm test             # 155 core unit tests
-# End to end through the HTTP API on the fork (app running):
+pnpm contracts:test   # 149 Foundry tests (unit, fuzz, gasless flows); 8 fork tests run with QIE_RPC_URL set
+pnpm test             # 257 core unit tests, 9 web unit tests
+# End to end through the HTTP API on the fork (app running): 18 tests across channels, receipts,
+# ProtectedPay and bank accounts. They also leave the demo state the docs walk through.
 E2E_BASE_URL=http://localhost:3000 FORK_RPC_URL=http://127.0.0.1:8545 pnpm --filter @truevendor/web test
 ```
 
@@ -107,13 +110,14 @@ forge script script/Deploy.s.sol --rpc-url qie --broadcast --slow
 forge verify-contract <address> <Contract> --verifier blockscout --verifier-url https://mainnet.qie.digital/api/
 ```
 
-Addresses are written to `contracts/deployments/1990.json`. `pnpm contracts:web-env` prints them as the web app's public environment variables (see [`apps/web/.env.example`](apps/web/.env.example)). Add a funded `RELAYER_PRIVATE_KEY` and a random 32-byte `PHONE_PEPPER` alongside them.
+Addresses are written to `contracts/deployments/1990.json`. `pnpm contracts:web-env` prints them as the web app's public environment variables (see [`apps/web/.env.example`](apps/web/.env.example)). Add a funded `RELAYER_PRIVATE_KEY` and a random 32-byte `PHONE_PEPPER` alongside them; the pepper also keeps bank account numbers private. `PROTECTED_PAY_RELEASE_DELAY`, `PROTECTED_PAY_MAX_PRICE_AGE` and `PROTECTED_PAY_MAX_SLIPPAGE_BPS` tune ProtectedPay at deploy (see [`contracts/.env.example`](contracts/.env.example)); with `OWNER` set, accept ownership of the registry and ProtectedPay from that wallet.
 
 ## Limitations, stated plainly
 
 - **Verification is only as good as the attester.** Launch runs with one attester key operated by TrueVendor; the registry supports several, each publicly labelled, and every decision is on-chain.
 - **Bio codes are checked by a person, not by platform APIs.** This avoids scraping platforms' private endpoints. OAuth-based proofs can be added as another attester method.
 - **A verified seller can still be dishonest.** TrueVendor proves who controls an account. Co-signed deliveries, distinct buyers, disputes and account age are shown so buyers can judge, and the copy never calls anyone a scammer.
+- **Bank accounts are self-declared.** A seller can list any account, including one that isn't theirs, so a bank match says "on this seller's profile", not "verified". Several sellers listing one account is reported as ambiguous, never as a match.
 - **Rate limits and the registry cache are per server instance.** That's enough for a single deployment; a shared store is the next step at scale.
 
 ## License
