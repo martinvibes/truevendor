@@ -1,11 +1,12 @@
-import { explorerAddressUrl, type VerdictStatus } from "@truevendor/core";
+import { explorerAddressUrl, QUSDC_ADDRESS, type EscrowView, type VerdictStatus } from "@truevendor/core";
 import type { Metadata } from "next";
 
 import { QieLogo } from "@/components/QieLogo";
-import type { ApiVerdict } from "@/lib/api";
+import { profilePath, toApiEscrow, toApiQieQuote, type ApiQieQuote, type ApiVerdict } from "@/lib/api";
 import { deployment, SOURCE_URL } from "@/lib/config";
 import { examplesFrom } from "@/lib/examples";
 import { runCheck } from "@/server/check";
+import { protectedPayReader } from "@/server/escrow";
 import { requestOrigin } from "@/server/origin";
 import { getSnapshot } from "@/server/snapshot";
 
@@ -19,7 +20,8 @@ export const metadata: Metadata = {
 const STATUSES: { status: VerdictStatus; meaning: string; tell: string }[] = [
   {
     status: "match",
-    meaning: "The page, number, wallet or QIE ID belongs to a verified seller, or the payee is one of their QIE ID payout addresses.",
+    meaning:
+      "The page, number, wallet or QIE ID belongs to a verified seller, or the payee is one of their QIE ID payout addresses or published bank accounts.",
     tell: "Show the seller's QIE ID and the payout addresses from the response.",
   },
   {
@@ -39,7 +41,8 @@ const STATUSES: { status: VerdictStatus; meaning: string; tell: string }[] = [
   },
   {
     status: "invalid",
-    meaning: "The input isn't a handle, link, phone number, address or QIE ID. The detail field says what's wrong.",
+    meaning:
+      "The input isn't a handle, link, phone number, bank account, address or QIE ID. The detail field says what's wrong.",
     tell: "Show the detail and ask for the input again.",
   },
 ];
@@ -54,9 +57,11 @@ const ERRORS = [
 const TOC = [
   ["check", "Check a seller"],
   ["confirm", "Confirm a payee"],
+  ["bank", "Bank accounts"],
   ["verdicts", "Verdicts"],
   ["errors", "Errors"],
   ["receipts", "Record a delivery"],
+  ["escrow", "Protected payments"],
   ["phone", "WhatsApp subject"],
   ["relay", "Gas sponsorship"],
   ["chain", "Read the chain"],
@@ -65,6 +70,59 @@ const TOC = [
 interface Live {
   get: { q: string; verdict: ApiVerdict } | null;
   post: { q: string; payee: string; verdict: ApiVerdict } | null;
+}
+
+/** 25 QUSDC, in its 6-decimal units. */
+const QUOTE_AMOUNT = 25_000_000n;
+
+/** A live QIE price for 25 QUSDC, or null when ProtectedPay isn't deployed or the chain is down. */
+async function liveQuote(): Promise<ApiQieQuote | null> {
+  try {
+    const reader = protectedPayReader();
+    return reader ? toApiQieQuote(QUOTE_AMOUNT, await reader.quoteQie(QUOTE_AMOUNT)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An escrow two days after funding, run through the API's own serialiser so the shape can't drift. */
+function sampleEscrow(now: number) {
+  const fundedAt = now - 2 * 86_400;
+  const escrow: EscrowView = {
+    id: "0x…",
+    vendor: "0x…",
+    buyer: "0x…",
+    orderHash: "0x…",
+    amount: QUOTE_AMOUNT,
+    status: "funded",
+    fundedAt,
+    releaseAfter: fundedAt + 14 * 86_400,
+    deadline: fundedAt + 7 * 86_400,
+    closedAt: 0,
+    refunded: 0n,
+    qieSpent: 0n,
+    reason: "",
+    response: "",
+    resolution: "",
+  };
+  return { escrow: toApiEscrow(escrow, now) };
+}
+
+/** A bank account payee check, trimmed to the fields that differ from other inputs. */
+function sampleBankVerdict(origin: string) {
+  return {
+    status: "match",
+    headline: "GTBank ····6789 is on ada.qie's pass",
+    input: { kind: "bankAccount", label: "GTBank ····6789", value: null },
+    matchedBy: "bank_account",
+    listedBy: [{ qieName: "ada.qie", profileUrl: origin + profilePath("ada.qie") }],
+    vendor: {
+      qieName: "ada.qie",
+      payeeAccounts: [
+        { subject: "0x…", display: "GTBank ····6789", bank: "gtbank", bankName: "GTBank", last4: "6789", addedAt: 1796400000 },
+      ],
+    },
+  };
 }
 
 /** Real answers from the live registry, so the docs can't drift from the API. */
@@ -105,7 +163,8 @@ function trimmed(verdict: ApiVerdict) {
 
 export default async function DevelopersPage() {
   const origin = await requestOrigin();
-  const live = await liveExamples(origin);
+  const [live, quote] = await Promise.all([liveExamples(origin), liveQuote()]);
+  const now = Math.floor(Date.now() / 1000);
   const endpoint = `${origin}/api/v1/check`;
   const q = live.get?.q ?? "@ada_fashion";
 
@@ -142,7 +201,7 @@ export default async function DevelopersPage() {
             <Endpoint method="GET" path="/api/v1/check" />
             <p>
               <code className="inline">q</code> is what the buyer was given: an Instagram, TikTok, X, Facebook or Telegram
-              link or handle, a wa.me link, a wallet address or a QIE ID.
+              link or handle, a wa.me link, a wallet address, a QIE ID or a bank account number (POST only).
             </p>
             <Code>{`curl "${endpoint}?q=${encodeURIComponent(q)}"`}</Code>
             {live.get ? (
@@ -167,7 +226,7 @@ export default async function DevelopersPage() {
             <Endpoint method="POST" path="/api/v1/check" />
             <p>
               Add <code className="inline">payee</code>: the account the seller asked to be paid to. Use POST for phone
-              numbers, so they stay out of URLs and logs.
+              numbers and bank accounts, so they stay out of URLs and logs.
             </p>
             <Code>{`curl -X POST ${endpoint} \\
   -H "Content-Type: application/json" \\
@@ -180,6 +239,89 @@ export default async function DevelopersPage() {
                 <Code>{JSON.stringify(trimmed(live.post.verdict), null, 2)}</Code>
               </>
             )}
+          </section>
+
+          <section id="bank" aria-labelledby="bank-title">
+            <h2 id="bank-title">Bank accounts</h2>
+            <p>
+              Sellers publish their own Nigerian bank accounts (10-digit NUBAN), and no attester checks them. Only a
+              keyed hash and a masked label go on-chain, so send account numbers with POST only, never in a URL.
+            </p>
+            <p>
+              As <code className="inline">q</code>, an account number asks which verified seller published it. As{" "}
+              <code className="inline">payee</code>, it asks whether it&apos;s on that seller&apos;s list. Add the
+              bank&apos;s name: the same number at another bank is someone else&apos;s account.
+            </p>
+            <Code>{`curl -X POST ${endpoint} \\
+  -H "Content-Type: application/json" \\
+  -d '{"q": "ada.qie", "payee": "<account number> GTBank"}'`}</Code>
+            <h3>
+              Response <span className="font-normal text-ink-mute">· trimmed</span>
+            </h3>
+            <Code>{JSON.stringify(sampleBankVerdict(origin), null, 2)}</Code>
+            <div className="-mx-1 overflow-x-auto">
+              <table className="table">
+                <tbody>
+                  {(
+                    [
+                      [
+                        "input.kind",
+                        <>
+                          <code className="inline">bankAccount</code>. The label is masked and value is null.
+                        </>,
+                      ],
+                      [
+                        "matchedBy",
+                        <>
+                          <code className="inline">bank_account</code> when the account is on the seller&apos;s list.
+                        </>,
+                      ],
+                      [
+                        "listedBy",
+                        <>
+                          Every verified seller that published the number. More than one means it can&apos;t tell you
+                          who you&apos;re paying, so the status is unverified.
+                        </>,
+                      ],
+                      [
+                        "vendor.payeeAccounts",
+                        <>
+                          The seller&apos;s published accounts: subject, display, bank, bankName, last4 and addedAt.
+                        </>,
+                      ],
+                    ] as const
+                  ).map(([field, meaning]) => (
+                    <tr key={field}>
+                      <td className="align-top">
+                        <code className="inline whitespace-nowrap">{field}</code>
+                        <span className="mt-1.5 block text-ink-soft sm:hidden">{meaning}</span>
+                      </td>
+                      <td className="hidden align-top text-ink-soft sm:table-cell">{meaning}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Publish an account</h3>
+            <Endpoint method="POST" path="/api/bank-account" />
+            <p>
+              Turns an account number into its private on-chain subject and the masked label. Sellers publish both with{" "}
+              <code className="inline">addPayeeAccount(subject, display)</code> on the registry.{" "}
+              <code className="inline">bank</code> is optional when the account text names it. 10 requests, then 4 a
+              minute.
+            </p>
+            <Code>{`curl -X POST ${origin}/api/bank-account \\
+  -H "Content-Type: application/json" \\
+  -d '{"account": "<10-digit account number>", "bank": "gtbank"}'`}</Code>
+            <Code>{`{ "subject": "0x…", "display": "GTBank ····6789", "bank": "gtbank" }`}</Code>
+            <ErrorTable
+              rows={[
+                ["400", "invalid_account", "Not a 10-digit account number."],
+                ["400", "unknown_bank", "The bank isn't one we recognise."],
+                ["503", "not_configured", "Bank account checks aren't enabled on this deployment."],
+              ]}
+            />
           </section>
 
           <section id="verdicts" aria-labelledby="verdicts-title">
@@ -242,7 +384,76 @@ export default async function DevelopersPage() {
                 ["400", "invalid_receipt", "The link is malformed, expired, for another deployment or badly signed."],
                 ["400", "InvalidBuyerSignature", "Not signed by the buyer the receipt names."],
                 ["409", "OrderAlreadyRecorded", "This delivery is already on the record."],
+                ["409", "EscrowOpen", "The payment is held by ProtectedPay. Confirm it with /api/escrow/confirm."],
                 ["503", "relay_disabled", "Gas sponsorship is off. Call record() on the trade log from the buyer's wallet."],
+              ]}
+            />
+          </section>
+
+          <section id="escrow" aria-labelledby="escrow-title">
+            <h2 id="escrow-title">Protected payments</h2>
+            <p>
+              A protected receipt link is priced in QUSDC. The buyer pays it into ProtectedPay, where it&apos;s held
+              until they confirm delivery. A dispute freezes it until the seller refunds or a reviewer splits it. Amounts
+              are strings in the token&apos;s smallest unit: QUSDC has 6 decimals, QIE 18.
+            </p>
+
+            <h3>Read a payment</h3>
+            <Endpoint method="GET" path="/api/escrow" />
+            <p>
+              Pass <code className="inline">id</code>, <code className="inline">vendor</code> and{" "}
+              <code className="inline">orderHash</code>, or just <code className="inline">vendor</code> or{" "}
+              <code className="inline">buyer</code> for their latest, newest first (<code className="inline">limit</code>{" "}
+              up to 50, default 20). It answers <code className="inline">{`{"escrow": … | null}`}</code> or{" "}
+              <code className="inline">{`{"escrows": […]}`}</code>.
+            </p>
+            <Code>{`curl "${origin}/api/escrow?vendor=0x…&orderHash=0x…"`}</Code>
+            <Code>{JSON.stringify(sampleEscrow(now), null, 2)}</Code>
+            <p>
+              <code className="inline">status</code> is <code className="inline">funded</code> (held),{" "}
+              <code className="inline">disputed</code> (frozen), <code className="inline">confirmed</code> or{" "}
+              <code className="inline">claimed</code> (paid to the seller), <code className="inline">refunded</code>, or{" "}
+              <code className="inline">resolved</code> (split by a reviewer; <code className="inline">refunded</code>{" "}
+              is the buyer&apos;s share). <code className="inline">actions</code> says what can be done right now.
+            </p>
+
+            <h3>Price it in QIE</h3>
+            <Endpoint method="GET" path="/api/escrow/quote" />
+            <p>
+              What paying <code className="inline">amount</code> QUSDC in QIE costs now, swapped on QIEDEX and bounded by
+              the QIE/USD oracle. Send <code className="inline">suggestedValue</code> as the value of{" "}
+              <code className="inline">fundWithQie</code>; unused QIE is refunded. <code className="inline">payable</code>{" "}
+              is false while the price is stale or the pool can&apos;t fill it.
+            </p>
+            <Code>{`curl "${origin}/api/escrow/quote?amount=${QUOTE_AMOUNT}"`}</Code>
+            {quote && (
+              <>
+                <h3>
+                  Response <span className="font-normal text-ink-mute">· live, 25 QUSDC</span>
+                </h3>
+                <Code>{JSON.stringify(quote, null, 2)}</Code>
+              </>
+            )}
+
+            <h3>Confirm delivery</h3>
+            <Endpoint method="POST" path="/api/escrow/confirm" />
+            <p>
+              Releases the payment to the seller and records the co-signed trade, and pays the gas.{" "}
+              <code className="inline">buyerSignature</code> is the buyer&apos;s signature of the receipt, as for{" "}
+              <code className="inline">/api/receipts</code>. 10 requests, then 5 a minute.
+            </p>
+            <Code>{`curl -X POST ${origin}/api/escrow/confirm \\
+  -H "Content-Type: application/json" \\
+  -d '{"payload": "<receipt link payload>", "buyerSignature": "0x…"}'`}</Code>
+            <Code>{`{ "hash": "0x…", "escrowId": "0x…" }`}</Code>
+            <ErrorTable
+              rows={[
+                ["400", "invalid_receipt", "The link is malformed, for another deployment or badly signed."],
+                ["400", "not_protected", "Not a protected link. Record it with /api/receipts."],
+                ["400", "InvalidBuyerSignature", "Not signed by the buyer the receipt names."],
+                ["404", "not_funded", "The buyer hasn't paid it into ProtectedPay yet."],
+                ["409", "EscrowNotOpen", "It's already released or refunded."],
+                ["503", "relay_disabled", "Gas sponsorship is off. Call confirmDelivery() from the buyer's wallet."],
               ]}
             />
           </section>
@@ -272,9 +483,15 @@ export default async function DevelopersPage() {
             <p>
               Submits a signed ERC-2771 request through the forwarder and pays its gas. Only these calls are sponsored:{" "}
               <code className="inline">register</code>, <code className="inline">requestBinding</code>,{" "}
-              <code className="inline">cancelRequest</code>, <code className="inline">revokeBinding</code> on the
-              registry; <code className="inline">openDispute</code>, <code className="inline">withdrawDispute</code>,{" "}
-              <code className="inline">respond</code> on the trade log. Attester and owner actions never are.
+              <code className="inline">cancelRequest</code>, <code className="inline">revokeBinding</code>,{" "}
+              <code className="inline">addPayeeAccount</code>, <code className="inline">removePayeeAccount</code> on
+              the registry; <code className="inline">openDispute</code>,{" "}
+              <code className="inline">withdrawDispute</code>, <code className="inline">respond</code> on the trade log;{" "}
+              <code className="inline">fund</code>,{" "}
+              <code className="inline">openDispute</code>, <code className="inline">respond</code>,{" "}
+              <code className="inline">refund</code>, <code className="inline">claim</code> on ProtectedPay. Attester
+              and owner actions never are, and neither is <code className="inline">fundWithQie</code>, which spends the
+              buyer&apos;s QIE.
             </p>
             <Code>{`curl -X POST ${origin}/api/relay \\
   -H "Content-Type: application/json" \\
@@ -307,6 +524,12 @@ export default async function DevelopersPage() {
                         ["Trade log", deployment.tradeLog],
                         ["QIE ID adapter", deployment.qieIdAdapter],
                         ["Forwarder", deployment.forwarder],
+                        ...(deployment.protectedPay
+                          ? ([
+                              ["ProtectedPay", deployment.protectedPay],
+                              ["QUSDC", QUSDC_ADDRESS],
+                            ] as const)
+                          : []),
                       ] as const
                     ).map(([label, address]) => (
                       <tr key={label}>
