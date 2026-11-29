@@ -24,13 +24,14 @@ export function QieLogo({
   className?: string;
 }) {
   const logo = LOGOS[name];
+  // A white tile, like an app icon: the QIE spiral is dark magenta and vanishes on the navy theme without one.
+  const inner = Math.round(size * 0.8);
   return (
-    <Image
-      src={logo.src}
-      alt={label ? logo.alt : ""}
-      width={size}
-      height={size}
-      className={`inline-block shrink-0 rounded-[22%] object-contain ${className}`}
-    />
+    <span
+      className={`inline-grid shrink-0 place-items-center rounded-[22%] bg-white ${className}`}
+      style={{ width: size, height: size }}
+    >
+      <Image src={logo.src} alt={label ? logo.alt : ""} width={inner} height={inner} className="object-contain" />
+    </span>
   );
 }

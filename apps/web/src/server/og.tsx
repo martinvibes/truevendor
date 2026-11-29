@@ -137,7 +137,8 @@ export async function ogCard({
       </div>
       <span style={{ fontSize: 28, color: COLORS.ink }}>{footer}</span>
     </div>,
-    { ...OG_SIZE, fonts },
+    // Offline no font downloads; an empty list fails to render, so leave it out and use the built-in face.
+    { ...OG_SIZE, ...(fonts.length > 0 ? { fonts } : {}) },
   );
 }
 
