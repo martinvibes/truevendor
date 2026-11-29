@@ -35,6 +35,36 @@ export function diffChars(a: string, b: string): [DiffSegment[], DiffSegment[]] 
   return [segments(a, keepA), segments(b, keepB)];
 }
 
+/**
+ * For addresses: the shared start and end stay plain and the whole middle is marked, which is how
+ * address poisoning works (same first and last characters, a different address). EVM addresses are
+ * compared case-insensitively, since checksums change letter case without changing the address.
+ */
+export function diffEnds(a: string, b: string): [DiffSegment[], DiffSegment[]] {
+  const evm = /^0x/i.test(a) && /^0x/i.test(b);
+  const x = evm ? a.toLowerCase() : a;
+  const y = evm ? b.toLowerCase() : b;
+  if (x === y) return [[{ text: a, changed: false }], [{ text: b, changed: false }]];
+  let head = 0;
+  while (head < x.length && head < y.length && x[head] === y[head]) head++;
+  let tail = 0;
+  while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+  const split = (value: string): DiffSegment[] =>
+    [
+      { text: value.slice(0, head), changed: false },
+      { text: value.slice(head, value.length - tail), changed: true },
+      { text: value.slice(value.length - tail), changed: false },
+    ].filter((s) => s.text.length > 0);
+  return [split(a), split(b)];
+}
+
+/** How many characters two strings are apart, for "1 character off". */
+export function charactersApart(a: string, b: string): number {
+  const count = (list: DiffSegment[]) => list.reduce((n, s) => n + (s.changed ? s.text.length : 0), 0);
+  const [left, right] = diffChars(a, b);
+  return Math.max(count(left), count(right));
+}
+
 function segments(value: string, kept: boolean[]): DiffSegment[] {
   const out: DiffSegment[] = [];
   for (let k = 0; k < value.length; k++) {

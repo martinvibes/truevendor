@@ -1,78 +1,198 @@
-import type { VerdictStatus } from "@truevendor/core";
-import Link from "next/link";
+import { plural } from "@truevendor/core";
 
 import type { ApiVerdict } from "@/lib/api";
 
 import { CharDiff } from "./CharDiff";
+import { BlankStamp } from "./check/BlankStamp";
+import { CheckFoot } from "./check/CheckFoot";
+import { PayeeCheck } from "./check/PayeeCheck";
+import type { CheckFailure, PayeeState } from "./check/request";
+import { Subject } from "./check/Subject";
+import { QieLogo } from "./QieLogo";
 import { PayoutList } from "./PayoutList";
-import { SignalList } from "./SignalList";
+import { Stamp } from "./Stamp";
 
-const BAND: Record<Exclude<VerdictStatus, "invalid">, { word: string; className: string }> = {
-  match: { word: "Match", className: "bg-match text-on-match" },
-  close_match: { word: "Close match", className: "bg-close text-on-close" },
-  no_match: { word: "No match", className: "bg-no-match text-on-no-match" },
-  unverified: { word: "Not verified", className: "bg-unverified text-on-unverified" },
-};
+/** Stamp 96 px on phones, 148 px from `sm`. The SVG scales; its attributes are only the default. */
+const STAMP_SIZE = "[&>svg]:size-24 sm:[&>svg]:size-[148px]";
 
-export function VerdictView({ verdict }: { verdict: ApiVerdict }) {
+/** Same frame for every result: stamp on the left, meta row and headline on the right. */
+function Frame({ mark, meta, children }: { mark: React.ReactNode; meta?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-4 p-[18px] sm:grid-cols-[148px_minmax(0,1fr)] sm:gap-x-[30px] sm:gap-y-0 sm:pt-[26px] sm:pr-[30px] sm:pb-6 sm:pl-[26px]">
+      <div className="col-start-1 row-start-1 sm:row-span-2 sm:self-center">{mark}</div>
+      <div className="col-start-2 row-start-1 min-w-0 sm:self-end">{meta}</div>
+      <div className="col-span-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:self-start">{children}</div>
+    </div>
+  );
+}
+
+/** Splits "This isn't @x. It's a look-alike." onto two lines, like a stamp's wording. */
+function Headline({ text }: { text: string }) {
+  return (
+    <h2 className="mt-0 text-[1.25rem] leading-[1.2] text-ink sm:mt-2 sm:text-[1.5rem]">
+      {text.split(/(?<=\.)\s+/).map((sentence, i) => (
+        <span key={i} className="block">
+          {sentence}
+        </span>
+      ))}
+    </h2>
+  );
+}
+
+const card = "panel overflow-hidden border-line-strong text-left";
+
+/**
+ * The verdict, opened in place under the search field: the stamp, what was checked, and on a
+ * Match the only places to pay plus a check of the account they sent.
+ */
+export function VerdictView({
+  verdict,
+  query,
+  payee = { kind: "idle" },
+  onCheckPayee,
+}: {
+  verdict: ApiVerdict;
+  /** The query as sent, so the card can name the platform it was read on. */
+  query: string;
+  payee?: PayeeState;
+  onCheckPayee?: (value: string) => void;
+}) {
   if (verdict.status === "invalid") {
     return (
-      <div role="status" className="border-l-4 border-rule pl-4">
-        <p className="font-semibold text-ink-strong">{verdict.headline}</p>
-        <p className="mt-1 text-thread">{verdict.detail}</p>
+      <article className={card} aria-label="Result">
+        <Frame mark={<BlankStamp className="size-24 sm:size-[148px]" />}>
+          <Headline text={verdict.headline} />
+          <p className="mt-2 text-[0.95rem] text-ink-soft">{verdict.detail}</p>
+        </Frame>
+      </article>
+    );
+  }
+
+  const top = verdict.suggestions[0];
+  const vendor = verdict.vendor;
+  const seller = vendor ?? (top ? { qieName: top.qieName, profileUrl: top.profileUrl } : null);
+  const trace = payee.kind === "done" ? payee.verdict.trace : verdict.trace;
+
+  return (
+    <article className={card} aria-label="Result">
+      <Frame
+        mark={<Stamp status={verdict.status} size={148} animate className={STAMP_SIZE} />}
+        meta={<Subject verdict={verdict} query={query} />}
+      >
+        <Headline text={verdict.headline} />
+        <Under verdict={verdict} />
+      </Frame>
+
+      {verdict.status === "match" && vendor && (
+        <section className="border-t border-line px-[18px] py-5 sm:px-[26px]" aria-label="Pay only here">
+          <div className="rounded-[14px] border border-[color-mix(in_srgb,var(--match)_40%,transparent)] bg-surface-2 px-4 pt-3 pb-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h3 className="font-sans text-[0.95rem] font-bold tracking-normal text-ink">Pay only here</h3>
+              <span className="label inline-flex items-center gap-1.5 text-[0.75rem]">
+                <QieLogo name="qie-id" size={14} />
+                from {vendor.qieName}
+              </span>
+            </div>
+            <PayoutList payouts={vendor.payouts} qieName={vendor.qieName} />
+          </div>
+          {onCheckPayee && verdict.input.kind !== "address" && (
+            <PayeeCheck state={payee} qieName={vendor.qieName} onCheck={onCheckPayee} />
+          )}
+        </section>
+      )}
+
+      {verdict.status !== "match" && payee.kind !== "idle" && (
+        <p className="mx-[18px] mb-4 note text-sm text-ink-soft sm:mx-[26px]">
+          We didn&apos;t check the account they sent, because this seller isn&apos;t verified.
+        </p>
+      )}
+
+      <CheckFoot
+        trace={trace}
+        blockNumber={verdict.blockNumber}
+        seller={seller ? { qieName: seller.qieName, href: pathOf(seller.profileUrl) } : null}
+      />
+    </article>
+  );
+}
+
+/** One thing under the headline: the record on a Match, the diff on a Close match, what to do otherwise. */
+function Under({ verdict }: { verdict: ApiVerdict }) {
+  const top = verdict.suggestions[0];
+  const vendor = verdict.vendor;
+
+  if (verdict.status === "match" && vendor) {
+    const { trades, distinctBuyers, openDisputes } = vendor.record;
+    return (
+      <p className="num mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.88rem] text-ink-soft">
+        {trades > 0
+          ? `${plural(trades, "co-signed delivery", "co-signed deliveries")} from ${plural(distinctBuyers, "buyer")}`
+          : "No co-signed deliveries yet"}
+        {openDisputes > 0 && <span className="chip chip-bad">{plural(openDisputes, "open dispute")}</span>}
+      </p>
+    );
+  }
+
+  if (verdict.status === "close_match" && top && verdict.input.value) {
+    const address = verdict.input.kind === "address";
+    return (
+      <div className="mt-4 sm:mt-[18px]">
+        <CharDiff
+          checked={verdict.input.value}
+          genuine={top.value}
+          genuineLabel={`Verified · ${top.qieName}`}
+          long={address}
+        />
       </div>
     );
   }
 
-  const band = BAND[verdict.status];
-  const top = verdict.suggestions[0];
-  const vendor = verdict.vendor;
+  if (verdict.status === "unverified") {
+    return (
+      <p className="mt-2 text-[0.95rem] text-ink-soft">
+        {vendor ? verdict.detail : "Don't pay up front. Ask them for their TrueVendor link."}
+      </p>
+    );
+  }
 
+  return <p className="mt-2 text-[0.95rem] text-ink-soft">{verdict.detail}</p>;
+}
+
+/** Profile links come back absolute; keep navigation inside the app. */
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
+
+/** The card for a check that didn't come back. */
+export function FailureView({ failure, onRetry }: { failure: CheckFailure; onRetry: () => void }) {
   return (
-    <section aria-live="polite" aria-label="Result">
-      <div className={`animate-verdict -mx-4 px-4 py-7 sm:mx-0 sm:rounded-2xl sm:px-8 sm:py-9 ${band.className}`}>
-        <p className="wide text-4xl font-extrabold sm:text-5xl">{band.word}</p>
-        <h2 className="mt-4 text-xl font-semibold text-balance">{verdict.headline}</h2>
-        <p className="measure mt-2 opacity-90">{verdict.detail}</p>
+    <article className={card} aria-label="Result">
+      <Frame mark={<BlankStamp glyph="failed" className="size-24 sm:size-[148px]" />}>
+        <Headline text={failure.title} />
+        <p className="mt-2 text-[0.95rem] text-ink-soft">{failure.detail}</p>
+        <button type="button" onClick={onRetry} className="btn btn-ghost btn-sm mt-4">
+          Try again
+        </button>
+      </Frame>
+    </article>
+  );
+}
+
+/** Holds the card's place while the chain is read. */
+export function PendingView() {
+  return (
+    <article className={card} aria-label="Checking" aria-busy="true">
+      <Frame mark={<span className="skeleton block size-24 rounded-full! sm:size-[148px]" />} meta={<span className="skeleton block h-6 w-48" />}>
+        <span className="skeleton mt-1 block h-7 w-4/5 sm:mt-3" />
+        <span className="skeleton mt-3 block h-4 w-1/2" />
+      </Frame>
+      <div className="border-t border-line px-[18px] py-4 sm:pl-[26px]">
+        <span className="skeleton block h-4 w-56" />
       </div>
-
-      <div className="mt-8 space-y-10">
-        {top && verdict.input.value && (
-          <div className="space-y-4">
-            <CharDiff checked={verdict.input.value} genuine={top.value} mono={verdict.input.kind === "address"} />
-            <Link
-              href={top.profileUrl}
-              className="inline-block font-semibold text-ink-strong underline underline-offset-4"
-            >
-              Open {top.qieName}&apos;s verified profile
-            </Link>
-          </div>
-        )}
-
-        {vendor && (verdict.status === "match" || verdict.status === "no_match") && (
-          <div className="space-y-3">
-            <h3 className="wide text-lg font-bold text-ink-strong">Pay {vendor.qieName} only here</h3>
-            <PayoutList payouts={vendor.payouts} qieName={vendor.qieName} />
-          </div>
-        )}
-
-        {verdict.signals.length > 0 && (
-          <div className="space-y-3">
-            <h3 className="wide text-lg font-bold text-ink-strong">What we know</h3>
-            <SignalList signals={verdict.signals} />
-          </div>
-        )}
-
-        {vendor && (
-          <Link href={vendor.profileUrl} className="inline-block font-semibold text-ink-strong underline underline-offset-4">
-            See {vendor.qieName}&apos;s full profile
-          </Link>
-        )}
-
-        <p className="text-sm text-thread">
-          Read from QIE Mainnet at block {Number(verdict.blockNumber).toLocaleString("en-US")}.
-        </p>
-      </div>
-    </section>
+    </article>
   );
 }

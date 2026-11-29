@@ -1,46 +1,59 @@
-import { diffChars } from "@/lib/diff";
+import type { CSSProperties } from "react";
+
+import { diffChars, diffEnds, type DiffSegment } from "@/lib/diff";
 
 /**
- * Two values stacked with the characters that differ marked — the fastest way to see that
- * "ada_fashion" is not "ada.fashion".
+ * What they sent beside what is verified, with the characters that differ boxed: the fastest way
+ * to see that "ada_fashion" is not "ada.fashion". `long` is for addresses: the cells stack and the
+ * whole changed middle is marked.
  */
 export function CharDiff({
   checked,
   genuine,
-  mono = false,
+  sentLabel = "They sent",
+  genuineLabel = "Verified",
+  tone = "close",
+  long = false,
 }: {
   checked: string;
   genuine: string;
-  mono?: boolean;
+  sentLabel?: string;
+  genuineLabel?: string;
+  /** The colour of the boxes on what they sent. */
+  tone?: "close" | "no-match";
+  long?: boolean;
 }) {
-  const [checkedSegments, genuineSegments] = diffChars(checked, genuine);
-  const font = mono ? "font-mono text-[0.95rem] break-all" : "text-xl font-semibold break-words";
+  const [checkedSegments, genuineSegments] = long ? diffEnds(checked, genuine) : diffChars(checked, genuine);
   return (
-    <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2">
-      <dt className="text-sm text-thread">You checked</dt>
-      <dd className={font}>
-        {checkedSegments.map((s, i) =>
+    <div className={`grid gap-2.5 ${long ? "" : "sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-3.5"}`}>
+      <Cell label={sentLabel} segments={checkedSegments} colour={`var(--${tone})`} long={long} />
+      <span className={`label text-[0.78rem] ${long ? "hidden" : "hidden sm:block"}`} aria-hidden="true">
+        vs
+      </span>
+      <Cell label={genuineLabel} segments={genuineSegments} colour="var(--match)" long={long} />
+    </div>
+  );
+}
+
+function Cell({ label, segments, colour, long }: { label: string; segments: DiffSegment[]; colour: string; long: boolean }) {
+  return (
+    <div className="diff-cell">
+      <p className="label text-[0.72rem] leading-tight">{label}</p>
+      <p className={`diff-val mt-0.5 ${long ? "text-[0.84rem] leading-[1.6]" : ""}`}>
+        {segments.map((s, i) =>
           s.changed ? (
-            <mark key={i} className="rounded-sm bg-no-match px-0.5 text-on-no-match">
+            <span
+              key={i}
+              className={`ch ${long ? "inline box-decoration-clone" : ""}`}
+              style={{ "--g": colour } as CSSProperties}
+            >
               {s.text}
-            </mark>
+            </span>
           ) : (
             <span key={i}>{s.text}</span>
           ),
         )}
-      </dd>
-      <dt className="text-sm text-thread">Verified seller</dt>
-      <dd className={font}>
-        {genuineSegments.map((s, i) =>
-          s.changed ? (
-            <mark key={i} className="rounded-sm bg-match px-0.5 text-on-match">
-              {s.text}
-            </mark>
-          ) : (
-            <span key={i}>{s.text}</span>
-          ),
-        )}
-      </dd>
-    </dl>
+      </p>
+    </div>
   );
 }

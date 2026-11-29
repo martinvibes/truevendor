@@ -1,26 +1,24 @@
 import type { Signal } from "@truevendor/core";
-import { Check, Circle, OctagonAlert, TriangleAlert } from "lucide-react";
 
-const ICONS = {
-  positive: { Icon: Check, className: "text-positive" },
-  neutral: { Icon: Circle, className: "text-thread" },
-  caution: { Icon: TriangleAlert, className: "text-caution" },
-  danger: { Icon: OctagonAlert, className: "text-danger" },
-} as const;
+import { CheckRow, type TickTone } from "./check/Tick";
 
+const TONE: Record<Signal["tone"], TickTone> = {
+  positive: "yes",
+  neutral: "info",
+  caution: "partial",
+  danger: "no",
+};
+
+/** What the chain says about a seller, as checklist rows. */
 export function SignalList({ signals }: { signals: Signal[] }) {
   if (signals.length === 0) return null;
   return (
-    <ul className="space-y-2.5">
-      {signals.map((signal) => {
-        const { Icon, className } = ICONS[signal.tone];
-        return (
-          <li key={signal.label} className="flex gap-3">
-            <Icon className={`mt-0.5 size-5 shrink-0 ${className}`} aria-hidden strokeWidth={2.25} />
-            <span>{signal.label}</span>
-          </li>
-        );
-      })}
+    <ul className="grid gap-3">
+      {signals.map((signal) => (
+        <CheckRow key={signal.label} tone={TONE[signal.tone]}>
+          {signal.label}
+        </CheckRow>
+      ))}
     </ul>
   );
 }

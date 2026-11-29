@@ -1,4 +1,4 @@
-import { isHandlePlatform, type RegistrySnapshot } from "@truevendor/core";
+import { isHandlePlatform, PLATFORM_INFO, type RegistrySnapshot } from "@truevendor/core";
 
 import type { Example } from "@/components/Checker";
 
@@ -27,10 +27,15 @@ export function examplesFrom(snapshot: RegistrySnapshot): Example[] {
     const binding = vendor.bindings.find((b) => b.active && isHandlePlatform(b.platform));
     if (!binding) continue;
     const handle = `@${binding.display}`;
+    const copycat = `@${copycatOf(binding.display)}`;
+    // The counter's seg reads bare handles on Instagram or TikTok; other platforms go as links.
+    const mode = binding.platform === "instagram" || binding.platform === "tiktok" ? binding.platform : undefined;
+    const asQuery = (h: string) =>
+      mode ? h : (PLATFORM_INFO[binding.platform].profileUrl?.(h.slice(1)).replace(/^https:\/\/(www\.)?/, "") ?? h);
     return [
-      { label: handle, q: handle },
-      { label: `@${copycatOf(binding.display)}`, q: `@${copycatOf(binding.display)}` },
-      { label: "Look-alike wallet", q: handle, payee: poisonedCopyOf(vendor.address) },
+      { label: handle, q: asQuery(handle), mode },
+      { label: copycat, q: asQuery(copycat), mode },
+      { label: "Look-alike wallet", q: asQuery(handle), payee: poisonedCopyOf(vendor.address), mode },
       { label: vendor.qieName, q: vendor.qieName },
     ];
   }
