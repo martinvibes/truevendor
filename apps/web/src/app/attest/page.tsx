@@ -10,15 +10,14 @@ export const metadata: Metadata = {
 
 export default function AttestPage() {
   return (
-    <div className="space-y-8 pt-10 sm:pt-16">
-      <div className="space-y-3">
-        <h1 className="wide text-4xl leading-[0.95] font-extrabold text-ink-strong">Attester console</h1>
-        <p className="measure">
-          Check each seller&apos;s code on the page they claim, then approve or reject. Decisions are signed by your
-          wallet and public on QIE Mainnet.
-        </p>
+    <div className="wrap py-10 sm:py-14">
+      <div className="mx-auto max-w-[920px] space-y-8">
+        <header className="space-y-2">
+          <h1 className="display text-[clamp(1.9rem,5vw,2.6rem)]">Attester console</h1>
+          <p className="text-ink-soft">Find the code on their page, then decide. Your wallet signs it on QIE Mainnet.</p>
+        </header>
+        <AttesterConsole />
       </div>
-      <AttesterConsole />
     </div>
   );
 }
