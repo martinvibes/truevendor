@@ -14,7 +14,7 @@ if (!existsSync(file)) {
 }
 const deployment = JSON.parse(readFileSync(file, "utf8"));
 
-const required = ["chainId", "forwarder", "qieIdAdapter", "registry", "tradeLog", "startBlock"];
+const required = ["chainId", "forwarder", "qieIdAdapter", "registry", "tradeLog", "protectedPay", "startBlock"];
 const missing = required.filter((key) => deployment[key] === undefined);
 if (missing.length) {
   console.error(`${file} is missing: ${missing.join(", ")}`);
@@ -28,6 +28,7 @@ console.log(
     `NEXT_PUBLIC_QIE_ID_ADAPTER=${deployment.qieIdAdapter}`,
     `NEXT_PUBLIC_REGISTRY=${deployment.registry}`,
     `NEXT_PUBLIC_TRADE_LOG=${deployment.tradeLog}`,
+    `NEXT_PUBLIC_PROTECTED_PAY=${deployment.protectedPay}`,
     `NEXT_PUBLIC_START_BLOCK=${deployment.startBlock}`,
   ].join("\n"),
 );

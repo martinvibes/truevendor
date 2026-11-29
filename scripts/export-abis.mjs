@@ -10,6 +10,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const contracts = [
   ["TrueVendorRegistry", "trueVendorRegistryAbi"],
   ["TradeLog", "tradeLogAbi"],
+  ["ProtectedPay", "protectedPayAbi"],
   ["QieIdAdapter", "qieIdAdapterAbi"],
   ["ERC2771Forwarder", "erc2771ForwarderAbi"],
 ];
