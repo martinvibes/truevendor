@@ -2,7 +2,7 @@ import "server-only";
 
 import { checkIdentifier, confirmPayee, payeeStep, traceOf } from "@truevendor/core";
 
-import { toApiVerdict, type ApiVerdict } from "@/lib/api";
+import { toApiVendor, toApiVerdict, type ApiVendor, type ApiVerdict } from "@/lib/api";
 
 import { phoneCommitment } from "./secrets";
 import { getSnapshot } from "./snapshot";
@@ -20,4 +20,16 @@ export async function runCheck(q: string, payee: string | undefined, origin: str
   const trace = traceOf(seller, snapshot);
   if (payee) trace.push(payeeStep(seller, verdict));
   return toApiVerdict(verdict, snapshot, origin, trace);
+}
+
+/**
+ * The verified seller a result is about: the match itself, or for a close match the genuine
+ * seller being imitated, so the buyer can see who they meant to pay.
+ */
+export async function sellerBehind(verdict: ApiVerdict, origin: string): Promise<ApiVendor | null> {
+  if (verdict.vendor) return verdict.vendor;
+  const name = verdict.suggestions[0]?.qieName;
+  if (!name) return null;
+  const vendor = (await getSnapshot()).vendors.find((v) => v.qieName === name);
+  return vendor ? toApiVendor(vendor, origin) : null;
 }
