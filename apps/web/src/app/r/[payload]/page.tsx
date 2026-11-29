@@ -6,7 +6,9 @@ import {
   formatDate,
   NEW_SELLER_DAYS,
   plural,
+  PROTECTED_CURRENCY,
   shortenAddress,
+  type EscrowStatus,
   type VendorProfile,
 } from "@truevendor/core";
 import { Check } from "lucide-react";
@@ -16,9 +18,11 @@ import Link from "next/link";
 import { ConfirmDelivery } from "@/components/receipt/ConfirmDelivery";
 import { DisputePanel } from "@/components/receipt/DisputePanel";
 import { ProtectionSlot } from "@/components/receipt/ProtectionSlot";
+import { qusdcText } from "@/components/receipt/tokens";
+import { QieLogo } from "@/components/QieLogo";
 import { Seal } from "@/components/Seal";
 import { Stamp } from "@/components/Stamp";
-import { profilePath } from "@/lib/api";
+import { profilePath, toApiEscrow } from "@/lib/api";
 import { getReader } from "@/server/chain";
 import { checkOffer, recordedTrade } from "@/server/receipts";
 
@@ -40,22 +44,27 @@ export default async function ReceiptPage({ params }: Props) {
 
   if (!check.ok) return <Unusable reason={check.reason} />;
 
-  const { offer, recorded } = check;
+  const { offer, recorded, escrow } = check;
   const { receipt } = offer;
+  const isProtected = offer.protectedPay !== undefined;
   const [vendor, trade] = await Promise.all([
     getReader().loadVendor(receipt.vendor),
     recorded ? recordedTrade(offer) : null,
   ]);
   const sellerName = vendor?.qieName || shortenAddress(receipt.vendor);
-  const amount = formatAmount(receipt.amount, decodeCurrency(receipt.currency));
+  const currency = decodeCurrency(receipt.currency);
+  const amount = formatAmount(receipt.amount, currency);
+  const pending = isProtected && !recorded ? protectedHeadline(escrow?.status ?? null) : null;
 
   return (
     <div className="wrap-narrow space-y-6 py-10 sm:py-14">
       <header>
         <h1 className="display text-[clamp(2rem,6vw,3rem)] leading-[1.04]">
-          {recorded ? "Delivery confirmed." : "Did it arrive?"}
+          {pending ? pending.title : recorded ? "Delivery confirmed." : "Did it arrive?"}
         </h1>
-        {recorded ? (
+        {pending ? (
+          pending.sub && <p className="mt-3 text-ink-soft">{pending.sub}</p>
+        ) : recorded ? (
           <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-ink-soft">
             <span className="chip chip-ok">
               <Check className="size-3.5" aria-hidden strokeWidth={3} />
@@ -78,7 +87,15 @@ export default async function ReceiptPage({ params }: Props) {
           <p className="label">Order</p>
           <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
             <p className="min-w-0 text-lg font-semibold break-words text-ink sm:text-xl">{offer.description}</p>
-            <p className="display num text-[1.75rem] leading-none sm:text-[2rem]">{amount}</p>
+            {currency === PROTECTED_CURRENCY ? (
+              <p className="flex items-center gap-2.5">
+                <QieLogo name="qusdc" size={28} label />
+                <span className="display num text-[1.75rem] leading-none sm:text-[2rem]">{qusdcText(receipt.amount)}</span>
+                <span className="text-sm font-semibold text-ink-soft">QUSDC</span>
+              </p>
+            ) : (
+              <p className="display num text-[1.75rem] leading-none sm:text-[2rem]">{amount}</p>
+            )}
           </div>
         </div>
         <dl className="grid grid-cols-2 border-t border-line text-sm">
@@ -95,13 +112,36 @@ export default async function ReceiptPage({ params }: Props) {
         </dl>
       </section>
 
-      {/* PAY WITH PROTECTION: reserved for the ProtectedPay escrow, before the co-sign. See ProtectionSlot. */}
-      {!recorded && <ProtectionSlot />}
+      {/* PAY WITH PROTECTION: a protected link (v2, QUSDC) is paid into ProtectedPay, then confirmed to release it. */}
+      {isProtected && (escrow || !recorded) && (
+        <ProtectionSlot payload={payload} escrow={escrow && toApiEscrow(escrow)} sellerName={sellerName} />
+      )}
 
-      {!recorded && <ConfirmDelivery payload={payload} sellerName={sellerName} />}
+      {!isProtected && !recorded && <ConfirmDelivery payload={payload} sellerName={sellerName} />}
       {trade && <DisputePanel trade={trade} sellerName={sellerName} />}
     </div>
   );
+}
+
+/** The headline for a protected order that isn't on the record yet, by where its payment is. */
+function protectedHeadline(status: EscrowStatus | null): { title: string; sub?: string } {
+  switch (status) {
+    case null:
+    case "none":
+      return { title: "Pay, then confirm.", sub: "Your money waits in escrow until it arrives." };
+    case "funded":
+      return { title: "Did it arrive?", sub: "Your payment is held until you confirm." };
+    case "disputed":
+      return { title: "Problem reported." };
+    case "confirmed":
+      return { title: "Delivery confirmed." };
+    case "claimed":
+      return { title: "Payment released." };
+    case "refunded":
+      return { title: "Refunded." };
+    case "resolved":
+      return { title: "Settled after review." };
+  }
 }
 
 /** Who sent the receipt: the seal and their name when verified, a plain address when not. */
