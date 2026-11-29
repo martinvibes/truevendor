@@ -256,7 +256,7 @@ describe("confirmPayee", () => {
   it("confirms the seller's own bank account", () => {
     const v = confirm("instagram.com/ada.fashion", "0123456789 GTB");
     expectStatus(v, "match");
-    expect(v.headline).toBe("GTBank ····6789 belongs to adafashion.qie");
+    expect(v.headline).toBe("GTBank ····6789 is on adafashion.qie's pass");
     expect(v.via?.type).toBe("bankAccount");
     expect(v.detail).toContain("account name your bank shows");
   });

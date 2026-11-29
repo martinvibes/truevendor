@@ -338,7 +338,7 @@ function confirmBankAccount(ctx: Context, vendor: VendorProfile, identifier: Ban
   if (own) {
     return verdict(ctx, identifier, {
       status: "match",
-      headline: `${own.display} belongs to ${vendor.qieName}`,
+      headline: `${own.display} is on ${vendor.qieName}'s pass`,
       detail: `${vendor.qieName} published this account on their TrueVendor profile on ${formatDate(own.addedAt)}. ${SELF_PUBLISHED}`,
       vendor,
       via: { type: "bankAccount", account: own },
