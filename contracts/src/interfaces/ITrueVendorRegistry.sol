@@ -58,6 +58,18 @@ interface ITrueVendorRegistry {
         string display;
     }
 
+    /// @notice A bank account the seller publishes as one they take payment into. Self-asserted:
+    ///         no attester checks it, so apps must say so and tell buyers to compare the account
+    ///         name their bank shows. Several sellers may list the same account.
+    /// @param subject A keyed commitment to the account number (never the number itself),
+    ///        computed by the app the same way as WhatsApp subjects.
+    /// @param display A masked label, e.g. "GTBank ····6789".
+    struct PayeeAccount {
+        bytes32 subject;
+        uint64 addedAt;
+        string display;
+    }
+
     // ---------------------------------------------------------------------------------------
     // Events
     // ---------------------------------------------------------------------------------------
@@ -87,6 +99,8 @@ interface ITrueVendorRegistry {
     event BindingRevoked(
         bytes32 indexed key, address indexed vendor, address indexed by, string reason
     );
+    event PayeeAccountAdded(address indexed vendor, bytes32 indexed subject, string display);
+    event PayeeAccountRemoved(address indexed vendor, bytes32 indexed subject);
 
     // ---------------------------------------------------------------------------------------
     // Errors
@@ -109,6 +123,11 @@ interface ITrueVendorRegistry {
     error NotAuthorizedToRevoke(bytes32 key, address caller);
     error ReasonTooLong();
     error LabelTooLong();
+    error InvalidPayeeAccount();
+    error InvalidPayeeDisplay();
+    error PayeeAccountExists(bytes32 subject);
+    error UnknownPayeeAccount(bytes32 subject);
+    error TooManyPayeeAccounts(uint256 max);
 
     // ---------------------------------------------------------------------------------------
     // Vendor lifecycle
@@ -121,6 +140,13 @@ interface ITrueVendorRegistry {
         returns (uint256 requestId);
 
     function cancelRequest(uint256 requestId) external;
+
+    /// @notice Publishes a bank account the caller takes payment into. Registered vendors only;
+    ///         no attester involved.
+    function addPayeeAccount(bytes32 subject, string calldata display) external;
+
+    /// @notice Withdraws one of the caller's published bank accounts.
+    function removePayeeAccount(bytes32 subject) external;
 
     // ---------------------------------------------------------------------------------------
     // Attester actions
@@ -182,4 +208,9 @@ interface ITrueVendorRegistry {
         external
         view
         returns (BindingRequest[] memory);
+
+    /// @notice A vendor's published bank accounts, in no particular order.
+    function payeeAccountsOf(address vendor) external view returns (PayeeAccount[] memory);
+
+    function hasPayeeAccount(address vendor, bytes32 subject) external view returns (bool);
 }

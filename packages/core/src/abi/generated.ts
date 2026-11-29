@@ -50,6 +50,32 @@ export const trueVendorRegistryAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_PAYEE_ACCOUNTS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_PAYEE_DISPLAY_LENGTH",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_PRIVATE_HINT_LENGTH",
     "inputs": [],
     "outputs": [
@@ -78,6 +104,24 @@ export const trueVendorRegistryAbi = [
     "type": "function",
     "name": "acceptOwnership",
     "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "addPayeeAccount",
+    "inputs": [
+      {
+        "name": "subject",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "display",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
     "outputs": [],
     "stateMutability": "nonpayable"
   },
@@ -377,6 +421,30 @@ export const trueVendorRegistryAbi = [
   },
   {
     "type": "function",
+    "name": "hasPayeeAccount",
+    "inputs": [
+      {
+        "name": "vendor",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "subject",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "isAttester",
     "inputs": [
       {
@@ -514,6 +582,42 @@ export const trueVendorRegistryAbi = [
   },
   {
     "type": "function",
+    "name": "payeeAccountsOf",
+    "inputs": [
+      {
+        "name": "vendor",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple[]",
+        "internalType": "struct ITrueVendorRegistry.PayeeAccount[]",
+        "components": [
+          {
+            "name": "subject",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "addedAt",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "display",
+            "type": "string",
+            "internalType": "string"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "pendingOwner",
     "inputs": [],
     "outputs": [
@@ -551,6 +655,19 @@ export const trueVendorRegistryAbi = [
         "name": "reason",
         "type": "string",
         "internalType": "string"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "removePayeeAccount",
+    "inputs": [
+      {
+        "name": "subject",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "outputs": [],
@@ -1015,6 +1132,50 @@ export const trueVendorRegistryAbi = [
   },
   {
     "type": "event",
+    "name": "PayeeAccountAdded",
+    "inputs": [
+      {
+        "name": "vendor",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "subject",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "display",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PayeeAccountRemoved",
+    "inputs": [
+      {
+        "name": "vendor",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "subject",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "VendorNameChanged",
     "inputs": [
       {
@@ -1101,6 +1262,16 @@ export const trueVendorRegistryAbi = [
   {
     "type": "error",
     "name": "InvalidHandle",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidPayeeAccount",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidPayeeDisplay",
     "inputs": []
   },
   {
@@ -1218,6 +1389,17 @@ export const trueVendorRegistryAbi = [
   },
   {
     "type": "error",
+    "name": "PayeeAccountExists",
+    "inputs": [
+      {
+        "name": "subject",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "ReasonTooLong",
     "inputs": []
   },
@@ -1261,6 +1443,28 @@ export const trueVendorRegistryAbi = [
         "name": "vendor",
         "type": "address",
         "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "TooManyPayeeAccounts",
+    "inputs": [
+      {
+        "name": "max",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "UnknownPayeeAccount",
+    "inputs": [
+      {
+        "name": "subject",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ]
   },

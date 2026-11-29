@@ -501,4 +501,164 @@ contract TrueVendorRegistryTest is BaseTest {
         forwarder.execute(_forwardRequest(vendorKey, address(registry), requestCall));
         assertEq(registry.getRequest(0).vendor, vendor);
     }
+
+    // =======================================================================================
+    // Payee bank accounts
+    // =======================================================================================
+
+    bytes32 internal constant ACCOUNT_A = keccak256("nuban:0123456789");
+    bytes32 internal constant ACCOUNT_B = keccak256("nuban:9876543210");
+    bytes32 internal constant ACCOUNT_C = keccak256("nuban:5555555555");
+
+    function test_vendorPublishesAPayeeAccountWithoutAnAttester() public {
+        _register(vendor, VENDOR_NAME);
+        vm.warp(1_800_000_000);
+        vm.expectEmit(address(registry));
+        emit ITrueVendorRegistry.PayeeAccountAdded(
+            vendor, ACCOUNT_A, "GTBank \u00b7\u00b7\u00b7\u00b76789"
+        );
+        vm.prank(vendor);
+        registry.addPayeeAccount(ACCOUNT_A, "GTBank \u00b7\u00b7\u00b7\u00b76789");
+
+        assertTrue(registry.hasPayeeAccount(vendor, ACCOUNT_A));
+        assertFalse(registry.hasPayeeAccount(clone, ACCOUNT_A));
+        ITrueVendorRegistry.PayeeAccount[] memory accounts = registry.payeeAccountsOf(vendor);
+        assertEq(accounts.length, 1);
+        assertEq(accounts[0].subject, ACCOUNT_A);
+        assertEq(accounts[0].addedAt, 1_800_000_000);
+        assertEq(accounts[0].display, "GTBank \u00b7\u00b7\u00b7\u00b76789");
+    }
+
+    function test_addPayeeAccountRequiresRegistration() public {
+        vm.expectRevert(abi.encodeWithSelector(ITrueVendorRegistry.NotRegistered.selector, clone));
+        vm.prank(clone);
+        registry.addPayeeAccount(ACCOUNT_A, "GTBank 6789");
+    }
+
+    function test_addPayeeAccountValidatesInput() public {
+        _register(vendor, VENDOR_NAME);
+        vm.startPrank(vendor);
+        vm.expectRevert(ITrueVendorRegistry.InvalidPayeeAccount.selector);
+        registry.addPayeeAccount(bytes32(0), "GTBank 6789");
+        vm.expectRevert(ITrueVendorRegistry.InvalidPayeeDisplay.selector);
+        registry.addPayeeAccount(ACCOUNT_A, "");
+        vm.expectRevert(ITrueVendorRegistry.InvalidPayeeDisplay.selector);
+        registry.addPayeeAccount(ACCOUNT_A, string(new bytes(49)));
+        registry.addPayeeAccount(ACCOUNT_A, string(new bytes(48)));
+        vm.expectRevert(
+            abi.encodeWithSelector(ITrueVendorRegistry.PayeeAccountExists.selector, ACCOUNT_A)
+        );
+        registry.addPayeeAccount(ACCOUNT_A, "again");
+        vm.stopPrank();
+    }
+
+    function test_payeeAccountsAreCapped() public {
+        _register(vendor, VENDOR_NAME);
+        uint256 max = registry.MAX_PAYEE_ACCOUNTS();
+        vm.startPrank(vendor);
+        for (uint256 i; i < max; ++i) {
+            registry.addPayeeAccount(bytes32(i + 1), "Bank 0000");
+        }
+        vm.expectRevert(
+            abi.encodeWithSelector(ITrueVendorRegistry.TooManyPayeeAccounts.selector, max)
+        );
+        registry.addPayeeAccount(bytes32(max + 1), "Bank 0000");
+        // Removing one frees a slot.
+        registry.removePayeeAccount(bytes32(uint256(1)));
+        registry.addPayeeAccount(bytes32(max + 1), "Bank 0000");
+        vm.stopPrank();
+        assertEq(registry.payeeAccountsOf(vendor).length, max);
+    }
+
+    function test_vendorRemovesAPayeeAccountAndTheListStaysConsistent() public {
+        _register(vendor, VENDOR_NAME);
+        vm.startPrank(vendor);
+        registry.addPayeeAccount(ACCOUNT_A, "Bank A");
+        registry.addPayeeAccount(ACCOUNT_B, "Bank B");
+        registry.addPayeeAccount(ACCOUNT_C, "Bank C");
+
+        vm.expectEmit(address(registry));
+        emit ITrueVendorRegistry.PayeeAccountRemoved(vendor, ACCOUNT_A);
+        registry.removePayeeAccount(ACCOUNT_A);
+        vm.stopPrank();
+
+        ITrueVendorRegistry.PayeeAccount[] memory accounts = registry.payeeAccountsOf(vendor);
+        assertEq(accounts.length, 2);
+        assertEq(accounts[0].subject, ACCOUNT_C, "last account moved into the gap");
+        assertEq(accounts[0].display, "Bank C");
+        assertEq(accounts[1].subject, ACCOUNT_B);
+        assertFalse(registry.hasPayeeAccount(vendor, ACCOUNT_A));
+
+        // The moved account's index was updated: removing it again works.
+        vm.startPrank(vendor);
+        registry.removePayeeAccount(ACCOUNT_C);
+        registry.removePayeeAccount(ACCOUNT_B);
+        vm.stopPrank();
+        assertEq(registry.payeeAccountsOf(vendor).length, 0);
+
+        // And an account can be published again after removal.
+        vm.prank(vendor);
+        registry.addPayeeAccount(ACCOUNT_A, "Bank A");
+        assertTrue(registry.hasPayeeAccount(vendor, ACCOUNT_A));
+    }
+
+    function test_onlyTheVendorCanRemoveTheirAccount() public {
+        _register(vendor, VENDOR_NAME);
+        vm.prank(vendor);
+        registry.addPayeeAccount(ACCOUNT_A, "Bank A");
+        // Attesters and the owner have no say over self-published accounts.
+        for (uint256 i; i < 3; ++i) {
+            address caller = i == 0 ? clone : i == 1 ? attester : owner;
+            vm.expectRevert(
+                abi.encodeWithSelector(ITrueVendorRegistry.UnknownPayeeAccount.selector, ACCOUNT_A)
+            );
+            vm.prank(caller);
+            registry.removePayeeAccount(ACCOUNT_A);
+        }
+        assertTrue(registry.hasPayeeAccount(vendor, ACCOUNT_A));
+    }
+
+    function test_severalVendorsMayListTheSameAccount() public {
+        _register(vendor, VENDOR_NAME);
+        _register(clone, CLONE_NAME);
+        vm.prank(vendor);
+        registry.addPayeeAccount(ACCOUNT_A, "Bank A");
+        // No first-come squatting: a self-asserted claim can't lock out the real owner.
+        vm.prank(clone);
+        registry.addPayeeAccount(ACCOUNT_A, "Bank A");
+        assertTrue(registry.hasPayeeAccount(vendor, ACCOUNT_A));
+        assertTrue(registry.hasPayeeAccount(clone, ACCOUNT_A));
+    }
+
+    function test_vendorPublishesAnAccountWithoutHoldingGas() public {
+        _register(vendor, VENDOR_NAME);
+        vm.prank(makeAddr("relayer"));
+        forwarder.execute(
+            _forwardRequest(
+                vendorKey,
+                address(registry),
+                abi.encodeCall(registry.addPayeeAccount, (ACCOUNT_A, "GTBank 6789"))
+            )
+        );
+        assertTrue(registry.hasPayeeAccount(vendor, ACCOUNT_A));
+    }
+
+    function testFuzz_addRemoveKeepsIndexConsistent(uint8 seed) public {
+        _register(vendor, VENDOR_NAME);
+        vm.startPrank(vendor);
+        for (uint256 i; i < 6; ++i) {
+            registry.addPayeeAccount(bytes32(i + 1), "Bank");
+        }
+        uint256 removeAt = uint256(seed) % 6;
+        registry.removePayeeAccount(bytes32(removeAt + 1));
+        vm.stopPrank();
+
+        ITrueVendorRegistry.PayeeAccount[] memory accounts = registry.payeeAccountsOf(vendor);
+        assertEq(accounts.length, 5);
+        for (uint256 i; i < accounts.length; ++i) {
+            assertTrue(accounts[i].subject != bytes32(removeAt + 1));
+            assertTrue(registry.hasPayeeAccount(vendor, accounts[i].subject));
+        }
+        assertFalse(registry.hasPayeeAccount(vendor, bytes32(removeAt + 1)));
+    }
 }

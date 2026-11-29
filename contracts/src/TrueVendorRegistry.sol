@@ -21,6 +21,9 @@ import {QieNames} from "./libraries/QieNames.sol";
 ///         3. An attester checks the code and approves the request. Each subject can be bound
 ///            to exactly one seller at a time, so a cloned page can never share the real
 ///            seller's verified status.
+///         4. Optionally, the seller publishes the bank accounts they take payment into, so a
+///            buyer can check an account number against them. These are self-asserted (no
+///            attester) and stored only as keyed commitments with a masked label.
 ///
 /// @dev Every vendor action supports gas sponsorship through an ERC-2771 trusted forwarder.
 ///      Bindings expire (max {MAX_BINDING_TTL}) because handles can be sold or hijacked.
@@ -31,6 +34,10 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
     uint256 public constant MAX_PRIVATE_HINT_LENGTH = 24;
     uint256 public constant MAX_REASON_LENGTH = 280;
     uint256 public constant MAX_LABEL_LENGTH = 64;
+    /// @notice Most bank accounts one vendor may publish.
+    uint256 public constant MAX_PAYEE_ACCOUNTS = 10;
+    /// @notice Longest masked bank-account label, in bytes (e.g. "GTBank ····6789" is 22).
+    uint256 public constant MAX_PAYEE_DISPLAY_LENGTH = 48;
 
     IQieIdResolver private immutable _resolver;
 
@@ -50,6 +57,11 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
     /// @dev Open request per vendor and channel, stored as `requestId + 1` (0 = none). Keeps the
     ///      attester queue free of duplicates.
     mapping(address vendor => mapping(bytes32 key => uint256 requestIdPlusOne)) private _openRequest;
+
+    mapping(address vendor => PayeeAccount[] accounts) private _payeeAccounts;
+    /// @dev Position of each account in `_payeeAccounts[vendor]`, stored as `index + 1` (0 = none).
+    mapping(address vendor => mapping(bytes32 subject => uint256 indexPlusOne)) private
+        _payeeAccountIndex;
 
     modifier onlyAttester() {
         address sender = _msgSender();
@@ -239,6 +251,49 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
     }
 
     // =======================================================================================
+    // Payee bank accounts (self-asserted)
+    // =======================================================================================
+
+    /// @notice Publishes a bank account the caller takes payment into.
+    /// @param subject Keyed commitment to the account number, computed by the app (the number
+    ///        itself never goes on-chain).
+    /// @param display Masked label shown to buyers, e.g. "GTBank ····6789".
+    function addPayeeAccount(bytes32 subject, string calldata display) external {
+        address vendor = _msgSender();
+        if (_vendors[vendor].registeredAt == 0) revert NotRegistered(vendor);
+        if (subject == bytes32(0)) revert InvalidPayeeAccount();
+        uint256 length = bytes(display).length;
+        if (length == 0 || length > MAX_PAYEE_DISPLAY_LENGTH) revert InvalidPayeeDisplay();
+        if (_payeeAccountIndex[vendor][subject] != 0) revert PayeeAccountExists(subject);
+        PayeeAccount[] storage accounts = _payeeAccounts[vendor];
+        if (accounts.length >= MAX_PAYEE_ACCOUNTS) revert TooManyPayeeAccounts(MAX_PAYEE_ACCOUNTS);
+
+        accounts.push(
+            PayeeAccount({subject: subject, addedAt: uint64(block.timestamp), display: display})
+        );
+        _payeeAccountIndex[vendor][subject] = accounts.length;
+        emit PayeeAccountAdded(vendor, subject, display);
+    }
+
+    /// @notice Withdraws one of the caller's published bank accounts.
+    function removePayeeAccount(bytes32 subject) external {
+        address vendor = _msgSender();
+        uint256 indexPlusOne = _payeeAccountIndex[vendor][subject];
+        if (indexPlusOne == 0) revert UnknownPayeeAccount(subject);
+
+        PayeeAccount[] storage accounts = _payeeAccounts[vendor];
+        uint256 last = accounts.length - 1;
+        if (indexPlusOne - 1 != last) {
+            PayeeAccount storage moved = accounts[last];
+            accounts[indexPlusOne - 1] = moved;
+            _payeeAccountIndex[vendor][moved.subject] = indexPlusOne;
+        }
+        accounts.pop();
+        delete _payeeAccountIndex[vendor][subject];
+        emit PayeeAccountRemoved(vendor, subject);
+    }
+
+    // =======================================================================================
     // Views
     // =======================================================================================
 
@@ -340,6 +395,14 @@ contract TrueVendorRegistry is ITrueVendorRegistry, Ownable2Step, ERC2771Context
     function getRequest(uint256 requestId) external view returns (BindingRequest memory) {
         if (requestId >= _requests.length) revert UnknownRequest(requestId);
         return _requests[requestId];
+    }
+
+    function payeeAccountsOf(address vendor) external view returns (PayeeAccount[] memory) {
+        return _payeeAccounts[vendor];
+    }
+
+    function hasPayeeAccount(address vendor, bytes32 subject) external view returns (bool) {
+        return _payeeAccountIndex[vendor][subject] != 0;
     }
 
     function requestsPage(uint256 offset, uint256 limit)
