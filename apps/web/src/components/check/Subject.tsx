@@ -1,11 +1,13 @@
 import { daysBetween, formatDate, parseIdentifier, shortenAddress, type PayoutChain } from "@truevendor/core";
-import { AtSign, WalletMinimal } from "lucide-react";
+import { AtSign, Landmark } from "lucide-react";
 
 import type { ApiVerdict } from "@/lib/api";
 import { charactersApart } from "@/lib/diff";
 
 import { BrandIcon, type BrandName } from "../BrandIcon";
 import { QieLogo } from "../QieLogo";
+import { matchedAccount } from "./bank";
+import { Masked } from "./Masked";
 import { NETWORK_LABEL, NetworkMark } from "./networks";
 
 type Chip =
@@ -13,7 +15,7 @@ type Chip =
   | { kind: "network"; chain: PayoutChain }
   | { kind: "qie-id" }
   | { kind: "handle" }
-  | { kind: "account" };
+  | { kind: "bank" };
 
 /** The meta row over a verdict: where it was checked, what was checked (in mono), and one quiet fact. */
 export function Subject({ verdict, query, className = "" }: { verdict: ApiVerdict; query: string; className?: string }) {
@@ -24,7 +26,9 @@ export function Subject({ verdict, query, className = "" }: { verdict: ApiVerdic
       className={`flex min-w-0 flex-col items-start gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2.5 ${className}`}
     >
       <ChipView chip={subject.chip} />
-      <span className="min-w-0 font-mono text-[0.9rem] break-all text-ink-soft">{subject.text}</span>
+      <span className="min-w-0 font-mono text-[0.9rem] break-all text-ink-soft">
+        {subject.chip.kind === "bank" ? <Masked text={subject.text} /> : subject.text}
+      </span>
       {subject.fact && (
         <span className="num text-[0.82rem] text-ink-mute">
           <span className="max-sm:hidden">· </span>
@@ -65,11 +69,11 @@ function ChipView({ chip }: { chip: Chip }) {
           Any platform
         </span>
       );
-    case "account":
+    case "bank":
       return (
         <span className="chip">
-          <WalletMinimal className="size-3.5" aria-hidden />
-          Account
+          <Landmark className="size-3.5" aria-hidden />
+          Bank account
         </span>
       );
   }
@@ -129,8 +133,11 @@ function describe(verdict: ApiVerdict, query: string): { chip: Chip; text: strin
     }
     case "bankAccount": {
       // The API masks the number ("GTBank ····6789"); never show what the buyer typed.
-      const fact = verdict.status === "match" && vendor ? `on ${vendor.qieName}'s profile` : null;
-      return { chip: { kind: "account" }, text: input.label, fact };
+      const account = matchedAccount(verdict);
+      const fact = verdict.status === "match" && account ? `added ${formatDate(account.addedAt)}` : null;
+      // The chip already says "Bank account"; keep a bank's name when one was given.
+      const text = (account?.display ?? input.label).replace(/^Bank account\s*/, "");
+      return { chip: { kind: "bank" }, text, fact };
     }
     case "unknown":
       return null;

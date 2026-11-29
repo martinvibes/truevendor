@@ -1,4 +1,4 @@
-import { parseIdentifier, shareableQuery } from "@truevendor/core";
+import { couldBeMobileNumber, parseIdentifier, shareableQuery } from "@truevendor/core";
 
 /**
  * What the buyer says they are pasting. It decides how a bare handle is read (Instagram by
@@ -21,9 +21,9 @@ export const MODE_INFO: Readonly<
   },
   account: {
     label: "Account",
-    placeholder: "Wallet address they sent",
+    placeholder: "Account number and bank, or wallet",
     inputMode: "text",
-    hint: "Wallet addresses today. Bank accounts soon.",
+    hint: "Like 0123456789 GTBank. Account numbers are matched privately and never stored.",
   },
 };
 
@@ -44,8 +44,11 @@ export function explicitQuery(raw: string, mode: Mode): string {
   return text;
 }
 
-/** The seg a pasted value clearly belongs to, so the control shows how it will be read. */
-export function detectedMode(raw: string): Mode | null {
+/**
+ * The seg a pasted value clearly belongs to, so the control shows how it will be read. Null keeps
+ * the current seg.
+ */
+export function detectedMode(raw: string, current: Mode): Mode | null {
   const id = parseIdentifier(raw);
   switch (id.kind) {
     case "handle":
@@ -54,6 +57,9 @@ export function detectedMode(raw: string): Mode | null {
       return "whatsapp";
     case "address":
       return "account";
+    case "bankAccount":
+      // Ten digits can be a mobile number without its 0; in WhatsApp it stays a number (see explicitQuery).
+      return current === "whatsapp" && !id.bank && couldBeMobileNumber(id.nuban) ? null : "account";
     default:
       // A wallet address cut short is still an address.
       return /^0x/i.test(raw.trim()) ? "account" : null;
@@ -75,7 +81,7 @@ export function fromShared(q: string): { mode: Mode; text: string } {
   }
   if (id.kind === "address") return { mode: "account", text: id.address };
   if (id.kind === "phone") return { mode: "whatsapp", text: q };
-  return { mode: detectedMode(q) ?? "instagram", text: q };
+  return { mode: detectedMode(q, "instagram") ?? "instagram", text: q };
 }
 
 function shareablePart(value: string): string | null {

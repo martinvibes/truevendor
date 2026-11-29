@@ -3,6 +3,7 @@ import { plural } from "@truevendor/core";
 import type { ApiVerdict } from "@/lib/api";
 
 import { CharDiff } from "./CharDiff";
+import { headlineOf } from "./check/bank";
 import { BlankStamp } from "./check/BlankStamp";
 import { CheckFoot } from "./check/CheckFoot";
 import { PayeeCheck } from "./check/PayeeCheck";
@@ -88,7 +89,7 @@ export function VerdictView({
         mark={<Stamp status={verdict.status} size={148} animate className={STAMP_SIZE} />}
         meta={<Subject verdict={verdict} query={query} />}
       >
-        <Headline text={verdict.headline} />
+        <Headline text={headlineOf(verdict)} />
         <Under verdict={verdict} />
       </Frame>
 
@@ -102,9 +103,10 @@ export function VerdictView({
                 from {vendor.qieName}
               </span>
             </div>
-            <PayoutList payouts={vendor.payouts} qieName={vendor.qieName} />
+            <PayoutList payouts={vendor.payouts} accounts={vendor.payeeAccounts} qieName={vendor.qieName} />
           </div>
-          {onCheckPayee && verdict.input.kind !== "address" && (
+          {/* Checking an account already answers "is this where I pay?", so there's nothing to add. */}
+          {onCheckPayee && verdict.input.kind !== "address" && verdict.input.kind !== "bankAccount" && (
             <PayeeCheck state={payee} qieName={vendor.qieName} onCheck={onCheckPayee} />
           )}
         </section>
@@ -157,11 +159,13 @@ function Under({ verdict }: { verdict: ApiVerdict }) {
   }
 
   if (verdict.status === "unverified") {
-    return (
-      <p className="mt-2 text-[0.95rem] text-ink-soft">
-        {vendor ? verdict.detail : "Don't pay up front. Ask them for their TrueVendor link."}
-      </p>
-    );
+    // A listed account at another bank, or one several sellers list, needs the API's own words.
+    const specific = vendor || verdict.listedBy.length > 0;
+    const advice =
+      verdict.input.kind === "bankAccount"
+        ? "Don't pay until they verify. Ask them for their TrueVendor link."
+        : "Don't pay up front. Ask them for their TrueVendor link.";
+    return <p className="mt-2 text-[0.95rem] text-ink-soft">{specific ? verdict.detail : advice}</p>;
   }
 
   return <p className="mt-2 text-[0.95rem] text-ink-soft">{verdict.detail}</p>;

@@ -8,7 +8,9 @@ import type { ApiVerdict } from "@/lib/api";
 
 import { CharDiff } from "../CharDiff";
 import { Stamp } from "../Stamp";
+import { matchedAccount } from "./bank";
 import { BlankStamp } from "./BlankStamp";
+import { Masked } from "./Masked";
 import type { PayeeState } from "./request";
 
 /**
@@ -44,7 +46,7 @@ export function PayeeCheck({
             id={id}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="Paste an address or account"
+            placeholder="Bank account or wallet"
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -71,6 +73,7 @@ export function PayeeCheck({
 }
 
 function PayeeRow({ verdict, qieName }: { verdict: ApiVerdict; qieName: string }) {
+  if (verdict.input.kind === "bankAccount") return <BankRow verdict={verdict} qieName={qieName} />;
   const lookalike = verdict.suggestions.find((s) => s.reason === "poisoning");
   switch (verdict.status) {
     case "match":
@@ -104,6 +107,42 @@ function PayeeRow({ verdict, qieName }: { verdict: ApiVerdict; qieName: string }
         </Row>
       );
     default:
+      return (
+        <Row status={verdict.status} title={verdict.headline}>
+          <p className="mt-0.5 text-sm text-ink-soft">{verdict.detail}</p>
+        </Row>
+      );
+  }
+}
+
+/**
+ * A bank account they sent. Sellers publish these themselves, so a Match says "on their pass", not
+ * "theirs". Only the last four digits are public, so there's no character diff to show.
+ */
+function BankRow({ verdict, qieName }: { verdict: ApiVerdict; qieName: string }) {
+  switch (verdict.status) {
+    case "match":
+      return (
+        <Row status="match" title={`It's on ${qieName}'s pass`}>
+          <p className="mt-0.5 font-mono text-[0.84rem] text-ink-soft">
+            <Masked text={matchedAccount(verdict)?.display ?? verdict.input.label} />
+          </p>
+          <p className="mt-1 text-sm text-ink-soft">Check the name your bank shows before you send.</p>
+        </Row>
+      );
+    case "no_match":
+      // Listed nowhere: say so plainly. Listed elsewhere (another seller, another bank): the API's words.
+      return verdict.listedBy.length === 0 ? (
+        <Row status="no_match" title={`Not on ${qieName}'s pass`}>
+          <p className="mt-0.5 text-sm text-ink-soft">Don&apos;t pay until they verify it. {verdict.detail}</p>
+        </Row>
+      ) : (
+        <Row status="no_match" title={verdict.headline}>
+          <p className="mt-0.5 text-sm text-ink-soft">{verdict.detail}</p>
+        </Row>
+      );
+    default:
+      // Unavailable here (no server key) or unreadable: the API says which.
       return (
         <Row status={verdict.status} title={verdict.headline}>
           <p className="mt-0.5 text-sm text-ink-soft">{verdict.detail}</p>

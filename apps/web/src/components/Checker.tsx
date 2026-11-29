@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { ApiVerdict } from "@/lib/api";
 
 import { BrandIcon } from "./BrandIcon";
+import { headlineOf } from "./check/bank";
 import { checkUrl, detectedMode, explicitQuery, fromShared, MODE_INFO, MODES, segApplies, type Mode } from "./check/query";
 import { postCheck, type CheckFailure, type PayeeState } from "./check/request";
 import { FailureView, PendingView, VerdictView } from "./VerdictView";
@@ -47,7 +48,7 @@ function announce(state: State): string {
     case "loading":
       return "Checking on QIE Mainnet.";
     case "done":
-      return `${SPOKEN_STATUS[state.verdict.status]}. ${state.verdict.headline}`;
+      return `${SPOKEN_STATUS[state.verdict.status]}. ${headlineOf(state.verdict)}`;
     case "error":
       return state.failure.title;
   }
@@ -162,7 +163,7 @@ export function Checker({
 
   function onType(value: string) {
     setText(value);
-    const detected = detectedMode(value);
+    const detected = detectedMode(value, mode);
     if (detected) setMode(detected);
   }
 
