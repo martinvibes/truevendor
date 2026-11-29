@@ -1,11 +1,11 @@
 import { ImageResponse } from "next/og";
 
-import { LOGO_PATH, LOGO_VIEWBOX } from "@/components/Logo";
+import { LOGO_ON_NAVY, LogoMark } from "@/components/Logo";
 
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
 
-/** Home-screen icon: the gold seal on the counter's navy, since iOS doesn't render SVG icons. */
+/** Home-screen icon: the mark on the counter's navy, since iOS doesn't render SVG icons. */
 export default function AppleIcon() {
   return new ImageResponse(
     (
@@ -19,9 +19,7 @@ export default function AppleIcon() {
           background: "#0E1524",
         }}
       >
-        <svg width="118" height="118" viewBox={LOGO_VIEWBOX}>
-          <path d={LOGO_PATH} fill="#F4C061" />
-        </svg>
+        <LogoMark size={136} colors={LOGO_ON_NAVY} />
       </div>
     ),
     size,
