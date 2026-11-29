@@ -227,6 +227,14 @@
     color: var(--ink-soft);
     white-space: nowrap;
   }
+  @media (max-width: 380px) {
+    .wordmark {
+      gap: 8px;
+    }
+    .nav-link {
+      padding-inline: 7px;
+    }
+  }
   .nav-link:hover,
   .nav-link[aria-current="page"] {
     color: var(--ink);
