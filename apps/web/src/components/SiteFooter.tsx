@@ -3,33 +3,57 @@ import Link from "next/link";
 
 import { deployment, SOURCE_URL } from "@/lib/config";
 
+import { LiveBlock } from "./LiveBlock";
+import { QieLogo, type QieProduct } from "./QieLogo";
+
+const BUILT_ON: { name: QieProduct; label: string }[] = [
+  { name: "qie", label: "QIE Mainnet" },
+  { name: "qie-id", label: "QIE ID" },
+  { name: "qie-wallet", label: "QIE Wallet" },
+  { name: "qiedex", label: "QIEDEX" },
+  { name: "qusdc", label: "QUSDC" },
+];
+
 export function SiteFooter() {
   return (
-    <footer className="mx-auto mt-24 w-full max-w-3xl border-t border-rule px-4 py-8 text-sm text-thread sm:px-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:justify-between">
-        <p className="measure">
-          TrueVendor reads every answer live from QIE Mainnet. It tells you who controls an account,
-          never whether a person is honest. Pay with care.
-        </p>
-        <ul className="flex shrink-0 flex-col gap-1.5">
-          {deployment && (
+    <footer className="mt-24 border-t border-line">
+      <div className="wrap flex flex-col gap-5 py-8 text-sm text-ink-mute">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <p className="flex items-center gap-2">
+            <span className="status-dot" aria-hidden="true" />
+            Every verdict is read live from QIE Mainnet. Nothing here is self-reported.
+          </p>
+          <LiveBlock />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Built on">
+            {BUILT_ON.map((p) => (
+              <li key={p.name} className="flex items-center gap-1.5 text-ink-soft">
+                <QieLogo name={p.name} size={18} />
+                {p.label}
+              </li>
+            ))}
+          </ul>
+          <ul className="flex flex-wrap gap-x-4 gap-y-2">
+            {deployment && (
+              <li>
+                <a className="hover:text-ink" href={explorerAddressUrl(deployment.registry)}>
+                  Registry contract
+                </a>
+              </li>
+            )}
             <li>
-              <a className="underline underline-offset-4 hover:text-ink" href={explorerAddressUrl(deployment.registry)}>
-                Registry contract
+              <Link className="hover:text-ink" href="/attest">
+                Attester console
+              </Link>
+            </li>
+            <li>
+              <a className="hover:text-ink" href={SOURCE_URL}>
+                Source
               </a>
             </li>
-          )}
-          <li>
-            <Link className="underline underline-offset-4 hover:text-ink" href="/attest">
-              Attester console
-            </Link>
-          </li>
-          <li>
-            <a className="underline underline-offset-4 hover:text-ink" href={SOURCE_URL}>
-              Source code
-            </a>
-          </li>
-        </ul>
+          </ul>
+        </div>
       </div>
     </footer>
   );
