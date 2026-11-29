@@ -32,7 +32,16 @@ function Headline({ text }: { text: string }) {
     <h2 className="mt-0 text-[1.25rem] leading-[1.2] text-ink sm:mt-2 sm:text-[1.5rem]">
       {text.split(/(?<=\.)\s+/).map((sentence, i) => (
         <span key={i} className="block">
-          {sentence}
+          {/* A masked number (+234 *** *** 4567) reads as one thing, so it never breaks across lines. */}
+          {sentence.split(/(\+\d{1,3}(?: [*\d]+)+)/).map((part, j) =>
+            j % 2 ? (
+              <span key={j} className="whitespace-nowrap">
+                {part}
+              </span>
+            ) : (
+              part
+            ),
+          )}
         </span>
       ))}
     </h2>

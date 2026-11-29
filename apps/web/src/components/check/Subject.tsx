@@ -1,5 +1,5 @@
 import { daysBetween, formatDate, parseIdentifier, shortenAddress, type PayoutChain } from "@truevendor/core";
-import { AtSign } from "lucide-react";
+import { AtSign, WalletMinimal } from "lucide-react";
 
 import type { ApiVerdict } from "@/lib/api";
 import { charactersApart } from "@/lib/diff";
@@ -12,7 +12,8 @@ type Chip =
   | { kind: "brand"; name: BrandName; label: string }
   | { kind: "network"; chain: PayoutChain }
   | { kind: "qie-id" }
-  | { kind: "handle" };
+  | { kind: "handle" }
+  | { kind: "account" };
 
 /** The meta row over a verdict: where it was checked, what was checked (in mono), and one quiet fact. */
 export function Subject({ verdict, query, className = "" }: { verdict: ApiVerdict; query: string; className?: string }) {
@@ -62,6 +63,13 @@ function ChipView({ chip }: { chip: Chip }) {
         <span className="chip">
           <AtSign className="size-3.5" aria-hidden />
           Any platform
+        </span>
+      );
+    case "account":
+      return (
+        <span className="chip">
+          <WalletMinimal className="size-3.5" aria-hidden />
+          Account
         </span>
       );
   }
@@ -121,6 +129,9 @@ function describe(verdict: ApiVerdict, query: string): { chip: Chip; text: strin
     }
     case "unknown":
       return null;
+    default:
+      // Kinds added later (bank accounts) arrive with the label already masked by the API.
+      return { chip: { kind: "account" }, text: verdict.input.label, fact: null };
   }
 }
 
