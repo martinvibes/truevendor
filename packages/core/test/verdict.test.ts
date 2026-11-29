@@ -53,7 +53,8 @@ describe("checkIdentifier: handles", () => {
     expect(v.vendor).toBeUndefined();
     expect(v.suggestions[0]?.value).toBe("ada.fashion");
     expect(v.suggestions[0]?.reason).toBe(reason);
-    expect(v.detail).toContain("Did you mean Instagram @ada.fashion?");
+    expect(v.detail).toContain("Did you mean Instagram @ada.fashion, verified for adafashion.qie?");
+    expect(v.headline).toBe("This isn't @ada.fashion. It's a look-alike.");
   });
 
   it("does not suggest a platform the copycat is not on", () => {
@@ -136,7 +137,7 @@ describe("checkIdentifier: payout addresses", () => {
   it("detects address poisoning", () => {
     const v = check(POISONED_EVM);
     expectStatus(v, "close_match");
-    expect(v.headline).toContain("do not pay");
+    expect(v.headline).toBe("This address is a look-alike. Do not pay it.");
     expect(v.suggestions[0]).toMatchObject({ reason: "poisoning", value: ADA_WALLET });
   });
 
@@ -184,7 +185,7 @@ describe("confirmPayee", () => {
   it("confirms the seller's own payout address", () => {
     const v = confirm("instagram.com/ada.fashion", ADA_TRON);
     expectStatus(v, "match");
-    expect(v.headline).toMatch(/^Match/);
+    expect(v.headline).toMatch(/belongs to adafashion\.qie$/);
   });
 
   it("confirms the seller's own WhatsApp number", () => {
@@ -232,7 +233,7 @@ describe("signals", () => {
 
   it("warns about new sellers and open disputes", () => {
     const signals = check("instagram.com/kemi_kitchen").signals;
-    expect(signals).toContainEqual({ tone: "caution", label: "New seller — verified 3 days ago" });
+    expect(signals).toContainEqual({ tone: "caution", label: "New seller, verified 3 days ago" });
     expect(signals).toContainEqual({ tone: "danger", label: "1 open dispute from buyers" });
   });
 });

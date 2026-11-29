@@ -91,7 +91,7 @@ The setup script uses only anvil's public development keys. It deploys the full 
 
 ```bash
 pnpm contracts:test   # 88 Foundry tests (unit, fuzz, gasless flows); fork tests run with QIE_RPC_URL set
-pnpm test             # 141 core unit tests
+pnpm test             # 155 core unit tests
 # End to end through the HTTP API on the fork (app running):
 E2E_BASE_URL=http://localhost:3000 FORK_RPC_URL=http://127.0.0.1:8545 pnpm --filter @truevendor/web test
 ```

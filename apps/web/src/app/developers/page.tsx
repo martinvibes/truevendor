@@ -1,11 +1,11 @@
-import { checkIdentifier, explorerAddressUrl, type VerdictStatus } from "@truevendor/core";
+import { explorerAddressUrl, type VerdictStatus } from "@truevendor/core";
 import type { Metadata } from "next";
 
-import { toApiVerdict, type ApiVerdict } from "@/lib/api";
+import type { ApiVerdict } from "@/lib/api";
 import { deployment, SOURCE_URL } from "@/lib/config";
 import { examplesFrom } from "@/lib/examples";
+import { runCheck } from "@/server/check";
 import { requestOrigin } from "@/server/origin";
-import { phoneCommitment } from "@/server/secrets";
 import { getSnapshot } from "@/server/snapshot";
 
 export const dynamic = "force-dynamic";
@@ -55,8 +55,7 @@ async function liveExample(origin: string): Promise<{ q: string; verdict: ApiVer
     const snapshot = await getSnapshot();
     const example = examplesFrom(snapshot)[1];
     if (!example) return null;
-    const verdict = checkIdentifier(example.q, snapshot, { phoneCommitment: phoneCommitment() ?? undefined });
-    return { q: example.q, verdict: toApiVerdict(verdict, snapshot, origin) };
+    return { q: example.q, verdict: await runCheck(example.q, undefined, origin) };
   } catch {
     return null;
   }

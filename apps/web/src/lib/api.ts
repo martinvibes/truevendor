@@ -8,6 +8,7 @@ import {
   type Platform,
   type RegistrySnapshot,
   type Signal,
+  type TraceStep,
   type TrackRecord,
   type Verdict,
   type VerdictStatus,
@@ -75,6 +76,8 @@ export interface ApiVerdict {
   vendor: ApiVendor | null;
   suggestions: ApiSuggestion[];
   signals: Signal[];
+  /** What the engine checked, step by step, for "What we checked". */
+  trace: TraceStep[];
   checkedAt: number;
   blockNumber: string;
 }
@@ -144,7 +147,12 @@ const MATCHED_BY = {
   name: "qie_name",
 } as const;
 
-export function toApiVerdict(verdict: Verdict, snapshot: RegistrySnapshot, origin: string): ApiVerdict {
+export function toApiVerdict(
+  verdict: Verdict,
+  snapshot: RegistrySnapshot,
+  origin: string,
+  trace: TraceStep[],
+): ApiVerdict {
   return {
     status: verdict.status,
     headline: verdict.headline,
@@ -162,6 +170,7 @@ export function toApiVerdict(verdict: Verdict, snapshot: RegistrySnapshot, origi
       explanation: s.explanation,
     })),
     signals: verdict.signals,
+    trace,
     checkedAt: verdict.checkedAt,
     blockNumber: snapshot.blockNumber.toString(),
   };

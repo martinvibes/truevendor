@@ -30,7 +30,7 @@ export function vendorSignals(vendor: VendorProfile, now: number): Signal[] {
   if (ageDays < NEW_SELLER_DAYS) {
     signals.push({
       tone: "caution",
-      label: `New seller — verified ${ageDays === 0 ? "today" : `${plural(ageDays, "day")} ago`}`,
+      label: `New seller, verified ${ageDays === 0 ? "today" : `${plural(ageDays, "day")} ago`}`,
     });
   } else {
     signals.push({ tone: "neutral", label: `Verified seller since ${formatDate(vendor.registeredAt)}` });

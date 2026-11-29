@@ -1,12 +1,10 @@
-import { checkIdentifier, confirmPayee } from "@truevendor/core";
 import { z } from "zod";
 
-import { toApiVerdict, type ApiVerdict } from "@/lib/api";
+import type { ApiVerdict } from "@/lib/api";
 import { NotConfiguredError } from "@/server/chain";
+import { runCheck } from "@/server/check";
 import { apiError, CORS_HEADERS, json, readJson, tooManyRequests } from "@/server/http";
 import { clientIp, RateLimiter } from "@/server/rateLimit";
-import { phoneCommitment } from "@/server/secrets";
-import { getSnapshot } from "@/server/snapshot";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +31,8 @@ async function handle(request: Request, input: unknown) {
   const { q, payee } = parsed.data;
 
   try {
-    const snapshot = await getSnapshot();
-    const options = { phoneCommitment: phoneCommitment() ?? undefined };
-    const verdict = payee ? confirmPayee(q, payee, snapshot, options) : checkIdentifier(q, snapshot, options);
-    return json<ApiVerdict>(toApiVerdict(verdict, snapshot, new URL(request.url).origin), { headers: CORS_HEADERS });
+    const verdict = await runCheck(q, payee, new URL(request.url).origin);
+    return json<ApiVerdict>(verdict, { headers: CORS_HEADERS });
   } catch (error) {
     if (error instanceof NotConfiguredError) {
       return apiError(503, "not_configured", error.message, CORS_HEADERS);

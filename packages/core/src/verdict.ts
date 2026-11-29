@@ -184,8 +184,8 @@ function checkHandle(ctx: Context, identifier: Extract<Identifier, { kind: "hand
     const best = lookalikes[0]!;
     return verdict(ctx, identifier, {
       status: "close_match",
-      headline: `${label} is not verified — but it looks like a verified seller`,
-      detail: `Did you mean ${handleLabel(best.candidate.binding.platform, best.value)}? ${describeLookalike(best.reason)}. Copycat pages often clone a real seller's photos and change one character.`,
+      headline: `This isn't @${best.value}. It's a look-alike.`,
+      detail: `Did you mean ${handleLabel(best.candidate.binding.platform, best.value)}, verified for ${best.candidate.vendor.qieName}? ${describeLookalike(best.reason)}. Copycat pages often copy a real seller's photos and change one character.`,
       suggestions: lookalikes.map((m) => ({
         vendor: m.candidate.vendor,
         value: m.value,
@@ -243,7 +243,7 @@ function checkAddress(ctx: Context, identifier: Extract<Identifier, { kind: "add
       return verdict(ctx, identifier, {
         status: "match",
         headline: `This ${chainLabel} address belongs to ${vendor.qieName}`,
-        detail: `Read live from ${vendor.qieName}'s QIE ID record on QIE Mainnet — only the name's owner can set it.`,
+        detail: `Read live from ${vendor.qieName}'s QIE ID record on QIE Mainnet. Only the name's owner can set it.`,
         vendor,
         via: { type: "payout", payout },
       });
@@ -264,8 +264,8 @@ function checkAddress(ctx: Context, identifier: Extract<Identifier, { kind: "add
     const best = poisoned[0]!;
     return verdict(ctx, identifier, {
       status: "close_match",
-      headline: "Look-alike address — do not pay",
-      detail: `This address starts and ends like ${best.vendor.qieName}'s ${chainLabel} address (${shortenAddress(best.value)}) but it is a different address. Scammers generate addresses like this to hijack payments.`,
+      headline: "This address is a look-alike. Do not pay it.",
+      detail: `It starts and ends like ${best.vendor.qieName}'s ${chainLabel} address (${shortenAddress(best.value)}), but it's a different address. Look-alike addresses are made to catch payments meant for someone else.`,
       suggestions: poisoned,
     });
   }
@@ -327,7 +327,7 @@ function checkName(ctx: Context, identifier: Extract<Identifier, { kind: "qieNam
     const best = lookalikes[0]!;
     return verdict(ctx, identifier, {
       status: "close_match",
-      headline: `${identifier.name} is not a verified seller — but it looks like one`,
+      headline: `${identifier.name} isn't verified. It looks like ${best.candidate.qieName}.`,
       detail: `Did you mean ${best.candidate.qieName}? ${describeLookalike(best.reason)}.`,
       suggestions: lookalikes.map((m) => ({
         vendor: m.candidate,
@@ -383,14 +383,14 @@ export function confirmPayee(
   if (payeeVerdict.status === "match" && payeeVerdict.vendor?.address === vendor.address) {
     return {
       ...payeeVerdict,
-      headline: `Match — ${describeIdentifier(payeeId)} belongs to ${vendor.qieName}`,
+      headline: `${describeIdentifier(payeeId)} belongs to ${vendor.qieName}`,
     };
   }
 
   if (payeeVerdict.status === "match" && payeeVerdict.vendor) {
     return verdict(ctx, payeeId, {
       status: "no_match",
-      headline: `No match — that belongs to a different seller`,
+      headline: "That belongs to a different seller",
       detail: `${describeIdentifier(payeeId)} belongs to ${payeeVerdict.vendor.qieName}, not ${vendor.qieName}. Don't pay until the seller explains why.`,
       vendor,
       suggestions: [],
@@ -406,8 +406,8 @@ export function confirmPayee(
   return verdict(ctx, payeeId, {
     status: "no_match",
     headline: poisoned.length
-      ? `No match — look-alike of ${vendor.qieName}'s address. Do not pay.`
-      : `No match — ${vendor.qieName} hasn't published this`,
+      ? `This is a look-alike of ${vendor.qieName}'s address. Do not pay it.`
+      : `${vendor.qieName} hasn't published this`,
     detail: poisoned.length
       ? `It copies the first and last characters of the seller's real address. Pay only ${shortenAddress(poisoned[0]!.value)}.`
       : published

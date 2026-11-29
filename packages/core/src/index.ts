@@ -20,6 +20,7 @@ export * from "./qieId";
 export * from "./receipts";
 export * from "./registry";
 export * from "./standing";
+export * from "./trace";
 export * from "./types";
 export * from "./verdict";
 export * from "./verification";
