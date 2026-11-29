@@ -1,4 +1,4 @@
-import { tradeLogAbi } from "@truevendor/core";
+import { isEscrowOpen, tradeLogAbi } from "@truevendor/core";
 import type { Hex } from "viem";
 import { z } from "zod";
 
@@ -35,6 +35,10 @@ export async function POST(request: Request) {
   const check = await checkOffer(parsed.data.payload);
   if (!check.ok) return apiError(400, "invalid_receipt", check.reason);
   if (check.recorded) return apiError(409, "OrderAlreadyRecorded", "This delivery is already recorded.");
+  // A paid escrow is released and recorded in one step by /api/escrow/confirm.
+  if (check.escrow && isEscrowOpen(check.escrow.status)) {
+    return apiError(409, "EscrowOpen", "This payment is held by ProtectedPay. Confirm delivery to release it.");
+  }
   if (!(await verifyBuyerSignature(check.offer, parsed.data.buyerSignature))) {
     return apiError(400, "InvalidBuyerSignature", "Sign with the wallet this receipt was made for.");
   }

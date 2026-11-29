@@ -12,6 +12,7 @@ function readDeployment(): TrueVendorDeployment | null {
     qieIdAdapter: process.env.NEXT_PUBLIC_QIE_ID_ADAPTER,
     registry: process.env.NEXT_PUBLIC_REGISTRY,
     tradeLog: process.env.NEXT_PUBLIC_TRADE_LOG,
+    protectedPay: process.env.NEXT_PUBLIC_PROTECTED_PAY,
   };
   if (!raw.registry) return null;
   return parseDeployment(raw);

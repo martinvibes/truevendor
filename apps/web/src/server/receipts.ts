@@ -5,6 +5,7 @@ import {
   InvalidReceiptLinkError,
   receiptTypedData,
   tradeLogAbi,
+  type EscrowView,
   type ReceiptOffer,
   type TradeView,
 } from "@truevendor/core";
@@ -13,15 +14,29 @@ import { isAddressEqual, type Hex } from "viem";
 import { deployment } from "@/lib/config";
 
 import { getReader, publicClient } from "./chain";
+import { protectedPayReader } from "./escrow";
+
+const EXPIRED = "This receipt link has expired. Ask the seller for a new one.";
 
 export type OfferCheck =
-  | { ok: true; offer: ReceiptOffer; recorded: boolean }
+  | {
+      ok: true;
+      offer: ReceiptOffer;
+      recorded: boolean;
+      /**
+       * For a protected offer (`offer.protectedPay` set): its escrow, or `null` until the buyer
+       * pays. Always `null` for a plain receipt.
+       */
+      escrow: EscrowView | null;
+    }
   | { ok: false; reason: string };
 
 /**
  * Decodes a receipt link and checks everything a buyer must be able to trust before signing:
  * it targets this deployment, has not expired, and carries a valid seller signature
- * (EOA or smart-contract wallet).
+ * (EOA or smart-contract wallet). A protected offer must name this deployment's ProtectedPay;
+ * once paid into escrow it stays usable after its deadline, so the buyer can still confirm or
+ * dispute and the seller can claim.
  */
 export async function checkOffer(payload: string): Promise<OfferCheck> {
   if (!deployment) return { ok: false, reason: "TrueVendor isn't configured." };
@@ -34,11 +49,14 @@ export async function checkOffer(payload: string): Promise<OfferCheck> {
   if (offer.chainId !== deployment.chainId || !isAddressEqual(offer.tradeLog, deployment.tradeLog)) {
     return { ok: false, reason: "This receipt was made for a different TrueVendor deployment." };
   }
-  if (offer.receipt.deadline <= BigInt(Math.floor(Date.now() / 1000))) {
-    return { ok: false, reason: "This receipt link has expired. Ask the seller for a new one." };
+  const expired = offer.receipt.deadline <= BigInt(Math.floor(Date.now() / 1000));
+  if (expired && !offer.protectedPay) return { ok: false, reason: EXPIRED };
+  const escrows = offer.protectedPay ? protectedPayReader() : null;
+  if (offer.protectedPay && (!escrows || !isAddressEqual(offer.protectedPay, escrows.address))) {
+    return { ok: false, reason: "This payment link was made for a different ProtectedPay contract." };
   }
   const typed = receiptTypedData(offer.chainId, offer.tradeLog, offer.receipt);
-  const [validVendor, recorded] = await Promise.all([
+  const [validVendor, recorded, escrow] = await Promise.all([
     publicClient.verifyTypedData({
       ...typed,
       address: offer.receipt.vendor,
@@ -50,9 +68,11 @@ export async function checkOffer(payload: string): Promise<OfferCheck> {
       functionName: "isOrderRecorded",
       args: [offer.receipt.vendor, offer.receipt.orderHash],
     }),
+    escrows ? escrows.loadEscrowFor(offer.receipt.vendor, offer.receipt.orderHash) : null,
   ]);
   if (!validVendor) return { ok: false, reason: "The seller's signature on this receipt is invalid." };
-  return { ok: true, offer, recorded };
+  if (expired && !escrow) return { ok: false, reason: EXPIRED };
+  return { ok: true, offer, recorded, escrow };
 }
 
 /** The on-chain trade for a recorded receipt, with any dispute about it. */

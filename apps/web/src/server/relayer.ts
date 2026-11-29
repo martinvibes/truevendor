@@ -1,6 +1,6 @@
 import "server-only";
 
-import { qieMainnet, tradeLogAbi, trueVendorRegistryAbi } from "@truevendor/core";
+import { erc20ErrorsAbi, protectedPayAbi, qieMainnet, tradeLogAbi, trueVendorRegistryAbi } from "@truevendor/core";
 import { createWalletClient, fallback, http, type WalletClient } from "viem";
 
 import { rpcUrls } from "@/lib/config";
@@ -24,5 +24,16 @@ export function relayerWallet(): WalletClient | null {
   return wallet;
 }
 
-export const SPONSORED_ABI = [...trueVendorRegistryAbi, ...tradeLogAbi] as const;
+/** Each sponsored contract's own ABI. Calls are decoded against the target's ABI only. */
+export const SPONSORED_ABIS = {
+  registry: trueVendorRegistryAbi,
+  tradeLog: tradeLogAbi,
+  protectedPay: protectedPayAbi,
+} as const;
+
+/**
+ * Every ABI a sponsored call touches, so a revert decodes whichever contract raised it: the
+ * registry checks behind TradeLog and ProtectedPay, and QUSDC's ERC-20 errors behind `fund`.
+ */
+export const SPONSORED_ABI = [...trueVendorRegistryAbi, ...tradeLogAbi, ...protectedPayAbi, ...erc20ErrorsAbi] as const;
 

@@ -7,7 +7,7 @@ import { revertReason } from "@/lib/contractErrors";
 import { publicClient } from "@/server/chain";
 import { apiError, json, readJson, tooManyRequests } from "@/server/http";
 import { clientIp, RateLimiter } from "@/server/rateLimit";
-import { relayerWallet, SPONSORED_ABI } from "@/server/relayer";
+import { relayerWallet, SPONSORED_ABI, SPONSORED_ABIS } from "@/server/relayer";
 import { invalidateSnapshot } from "@/server/snapshot";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +15,16 @@ export const dynamic = "force-dynamic";
 const byIp = new RateLimiter(20, 10);
 const bySender = new RateLimiter(10, 5);
 
-/** The only calls the relayer pays for. Attester and owner actions are never sponsored. */
+/**
+ * The only calls the relayer pays for. Attester and owner actions are never sponsored, and
+ * neither is `fundWithQie` (it needs the buyer's own QIE as value).
+ */
 const SPONSORED = {
   registry: new Set(["register", "requestBinding", "cancelRequest", "revokeBinding"]),
   tradeLog: new Set(["openDispute", "withdrawDispute", "respond"]),
+  protectedPay: new Set(["fund", "openDispute", "respond", "refund", "claim"]),
 } as const;
+type Target = keyof typeof SPONSORED;
 
 const MAX_GAS = 600_000n;
 const MAX_DEADLINE_SECONDS = 3_600;
@@ -52,16 +57,19 @@ export async function POST(request: Request) {
   const sender = bySender.take(body.from.toLowerCase());
   if (!sender.ok) return tooManyRequests(sender.retryAfter);
 
-  const target = isAddressEqual(body.to, deployment.registry)
+  const target: Target | null = isAddressEqual(body.to, deployment.registry)
     ? "registry"
     : isAddressEqual(body.to, deployment.tradeLog)
       ? "tradeLog"
-      : null;
+      : deployment.protectedPay && isAddressEqual(body.to, deployment.protectedPay)
+        ? "protectedPay"
+        : null;
   if (!target) return apiError(403, "target_not_allowed", "That contract isn't sponsored.");
 
-  let call: ReturnType<typeof decodeFunctionData<typeof SPONSORED_ABI>>;
+  // Decode against the target's own ABI: TradeLog and ProtectedPay share function names.
+  let call: { functionName: string; args?: readonly unknown[] };
   try {
-    call = decodeFunctionData({ abi: SPONSORED_ABI, data: body.data });
+    call = decodeFunctionData({ abi: SPONSORED_ABIS[target], data: body.data });
   } catch {
     return apiError(400, "invalid_call", "Unrecognised call.");
   }
@@ -86,9 +94,10 @@ export async function POST(request: Request) {
 
   // The forwarder hides inner revert reasons, so simulate the call as the sender to explain failures.
   try {
+    // The target's functions plus every error a nested call can raise (registry, QUSDC).
     await publicClient.simulateContract({
       address: body.to,
-      abi: SPONSORED_ABI,
+      abi: [...SPONSORED_ABIS[target], ...SPONSORED_ABI.filter((item) => item.type === "error")],
       functionName: call.functionName,
       args: call.args,
       account: body.from,

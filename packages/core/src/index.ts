@@ -10,6 +10,7 @@ export * from "./abi/qieId";
 export * from "./addresses";
 export * from "./chain";
 export * from "./contracts";
+export * from "./escrow";
 export * from "./format";
 export * from "./forwarder";
 export * from "./identifiers";

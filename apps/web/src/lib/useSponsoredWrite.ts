@@ -1,9 +1,21 @@
 "use client";
 
-import { erc2771ForwarderAbi, forwardRequestTypedData } from "@truevendor/core";
-import { useCallback } from "react";
-import { BaseError, UserRejectedRequestError, type Address, type Hex } from "viem";
-import { useAccount, usePublicClient, useSendTransaction, useSignTypedData } from "wagmi";
+import {
+  decodeReceiptOffer,
+  erc20ErrorsAbi,
+  erc2771ForwarderAbi,
+  escrowId as escrowIdOf,
+  forwardRequestTypedData,
+  ProtectedPayReader,
+  protectedPayAbi,
+  QUSDC_ADDRESS,
+  receiptTypedData,
+  type QieQuote,
+  type ReceiptOffer,
+} from "@truevendor/core";
+import { useCallback, useMemo } from "react";
+import { BaseError, encodeFunctionData, erc20Abi, UserRejectedRequestError, type Address, type Hex } from "viem";
+import { useAccount, usePublicClient, useSendTransaction, useSignTypedData, useWriteContract } from "wagmi";
 
 import type { ApiError } from "./api";
 import { deployment } from "./config";
@@ -81,3 +93,185 @@ export function useSponsoredWrite() {
     [address, chainId, publicClient, signTypedDataAsync, sendTransactionAsync],
   );
 }
+
+/** ProtectedPay plus QUSDC's ERC-20 errors, so wallet-sent calls explain their failures. */
+const PROTECTED_PAY_ABI = [...protectedPayAbi, ...erc20ErrorsAbi] as const;
+
+/** Inner-call gas for sponsored ProtectedPay requests (measured, with headroom for 280-char text). */
+const GAS = { fund: 500_000n, text: 400_000n, settle: 250_000n } as const;
+
+/** Why a native-QIE payment isn't possible right now, in words a buyer can act on. */
+function quoteProblem(quote: QieQuote): string {
+  if (!quote.priceFresh) return "The QIE price feed is out of date, so paying in QIE is paused. Pay in QUSDC instead.";
+  if (quote.qieIn === 0n) return "QIEDEX can't fill this amount right now. Pay in QUSDC instead.";
+  return "QIEDEX is charging more than the fair QIE price for this order. Pay in QUSDC instead.";
+}
+
+/**
+ * ProtectedPay for the connected wallet. Buyer: `payWithQusdc` (one approval the buyer pays gas
+ * for, since QUSDC has no permit, then a sponsored `fund`), `payWithQie` (a wallet transaction
+ * with QIE as value, never sponsored), `confirmDelivery` (sign only; TrueVendor submits it) and
+ * `openDispute`. Seller: `respond`, `refund` and `claim`. All resolve once mined. `null` when
+ * this deployment has no ProtectedPay.
+ */
+export function useProtectedPay() {
+  const { address, chainId } = useAccount();
+  const publicClient = usePublicClient();
+  const sponsored = useSponsoredWrite();
+  const { signTypedDataAsync } = useSignTypedData();
+  const { writeContractAsync } = useWriteContract();
+  const protectedPay = deployment?.protectedPay;
+
+  return useMemo(() => {
+    if (!protectedPay || !deployment) return null;
+    const chain = deployment.chainId;
+
+    const ready = () => {
+      if (!publicClient || !address) throw new ActionError("Connect your wallet first.");
+      if (chainId !== chain) throw new ActionError("Switch your wallet to QIE Mainnet first.");
+      return { publicClient, address };
+    };
+    const mined = async (hash: Hex) => {
+      const receipt = await ready().publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") throw new ActionError("The transaction failed on-chain.");
+      return hash;
+    };
+    const checkBuyer = (offer: ReceiptOffer) => {
+      const { address: account } = ready();
+      if (offer.protectedPay?.toLowerCase() !== protectedPay.toLowerCase()) {
+        throw new ActionError("This payment link was made for a different ProtectedPay contract.");
+      }
+      if (offer.receipt.buyer.toLowerCase() !== account.toLowerCase()) {
+        throw new ActionError("Connect the wallet this payment link was made for.");
+      }
+    };
+    const call = (data: Hex, gas: bigint) => sponsored(protectedPay, data, gas);
+
+    const reader = publicClient ? new ProtectedPayReader(publicClient, protectedPay) : null;
+
+    /** The wallet's QUSDC balance and what ProtectedPay may pull from it. */
+    const qusdcStatus = async () => {
+      const { publicClient: client, address: account } = ready();
+      const [balance, allowance] = await Promise.all([
+        client.readContract({ address: QUSDC_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
+        client.readContract({
+          address: QUSDC_ADDRESS,
+          abi: erc20Abi,
+          functionName: "allowance",
+          args: [account, protectedPay],
+        }),
+      ]);
+      return { balance, allowance };
+    };
+
+    /** Wallet transaction (QUSDC has no permit). Approves exactly `amount`. */
+    const approveQusdc = async (amount: bigint) => {
+      ready();
+      return mined(
+        await writeContractAsync({
+          address: QUSDC_ADDRESS,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [protectedPay, amount],
+        }),
+      );
+    };
+
+    /** Pays a protected offer in QUSDC: approves first if needed, then funds with sponsored gas. */
+    const payWithQusdc = async (offer: ReceiptOffer) => {
+      checkBuyer(offer);
+      const { balance, allowance } = await qusdcStatus();
+      if (balance < offer.receipt.amount) {
+        throw new ActionError("Your wallet doesn't hold enough QUSDC for this order.");
+      }
+      if (allowance < offer.receipt.amount) await approveQusdc(offer.receipt.amount);
+      const data = encodeFunctionData({
+        abi: protectedPayAbi,
+        functionName: "fund",
+        args: [offer.receipt, offer.vendorSignature],
+      });
+      const hash = await call(data, GAS.fund);
+      return { hash, escrowId: escrowIdOf(offer.receipt.vendor, offer.receipt.orderHash) };
+    };
+
+    /** Native QIE → QUSDC on QIEDEX, bounded by the QIE/USD oracle. */
+    const quoteQie = async (amount: bigint) => {
+      if (!reader) throw new ActionError("Connect your wallet first.");
+      return reader.quoteQie(amount);
+    };
+
+    /**
+     * Pays a protected offer with native QIE (wallet transaction; the buyer pays gas). Sends
+     * `value` (default: a fresh quote's `suggestedValue`); whatever the swap doesn't use is refunded.
+     */
+    const payWithQie = async (offer: ReceiptOffer, value?: bigint) => {
+      checkBuyer(offer);
+      let sent = value;
+      if (sent === undefined) {
+        const quote = await quoteQie(offer.receipt.amount);
+        if (!quote.payable) throw new ActionError(quoteProblem(quote));
+        sent = quote.suggestedValue;
+      }
+      const hash = await writeContractAsync({
+        address: protectedPay,
+        abi: PROTECTED_PAY_ABI,
+        functionName: "fundWithQie",
+        args: [offer.receipt, offer.vendorSignature],
+        value: sent,
+      });
+      await mined(hash);
+      return { hash, escrowId: escrowIdOf(offer.receipt.vendor, offer.receipt.orderHash) };
+    };
+
+    /**
+     * Buyer: signs the receipt, and TrueVendor submits `confirmDelivery` and pays its gas,
+     * releasing the payment to the seller and recording the trade. Falls back to the wallet.
+     */
+    const confirmDelivery = async (payload: string) => {
+      const offer = decodeReceiptOffer(payload);
+      checkBuyer(offer);
+      const buyerSignature = await signTypedDataAsync(receiptTypedData(offer.chainId, offer.tradeLog, offer.receipt));
+      const response = await fetch("/api/escrow/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload, buyerSignature }),
+      });
+      const body = (await response.json()) as { hash: Hex; escrowId: Hex } | ApiError;
+      if ("hash" in body) return mined(body.hash);
+      if (body.error.code !== "relay_disabled") throw new ActionError(body.error.message);
+      return mined(
+        await writeContractAsync({
+          address: protectedPay,
+          abi: PROTECTED_PAY_ABI,
+          functionName: "confirmDelivery",
+          args: [escrowIdOf(offer.receipt.vendor, offer.receipt.orderHash), offer.vendorSignature, buyerSignature],
+        }),
+      );
+    };
+
+    return {
+      address: protectedPay,
+      reader,
+      qusdcStatus,
+      approveQusdc,
+      quoteQie,
+      payWithQusdc,
+      payWithQie,
+      confirmDelivery,
+      /** Buyer, before `releaseAfter`: freezes the payment. Sponsored. */
+      openDispute: (escrowId: Hex, reason: string) =>
+        call(encodeFunctionData({ abi: protectedPayAbi, functionName: "openDispute", args: [escrowId, reason] }), GAS.text),
+      /** Seller: public reply to an open dispute. Sponsored. */
+      respond: (escrowId: Hex, response: string) =>
+        call(encodeFunctionData({ abi: protectedPayAbi, functionName: "respond", args: [escrowId, response] }), GAS.text),
+      /** Seller: returns the full payment to the buyer. Sponsored. */
+      refund: (escrowId: Hex) =>
+        call(encodeFunctionData({ abi: protectedPayAbi, functionName: "refund", args: [escrowId] }), GAS.settle),
+      /** Anyone, from `releaseAfter`: pays a silent buyer's escrow to the seller. Sponsored. */
+      claim: (escrowId: Hex) =>
+        call(encodeFunctionData({ abi: protectedPayAbi, functionName: "claim", args: [escrowId] }), GAS.settle),
+    };
+  }, [protectedPay, publicClient, address, chainId, sponsored, signTypedDataAsync, writeContractAsync]);
+}
+
+export type ProtectedPayActions = NonNullable<ReturnType<typeof useProtectedPay>>;
