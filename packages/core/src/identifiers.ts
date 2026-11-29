@@ -3,6 +3,7 @@ import { normalizePhone } from "./phone";
 import {
   isValidHandle,
   normalizeHandle,
+  PLATFORM_INFO,
   PLATFORMS,
   type HandlePlatform,
 } from "./platforms";
@@ -140,4 +141,25 @@ export function candidatePlatforms(handle: string): HandlePlatform[] {
   return PLATFORMS.filter((p): p is HandlePlatform => p !== "whatsapp").filter((p) =>
     isValidHandle(p, handle),
   );
+}
+
+/**
+ * A short, readable form of an identifier that parses back to the same thing, for shareable
+ * check links (`instagram.com/ada.fashion`, `@ada.fashion`, `ada.qie`, an address). Phone
+ * numbers and unreadable input return `null`: they must never end up in a URL.
+ */
+export function shareableQuery(identifier: Identifier): string | null {
+  switch (identifier.kind) {
+    case "handle": {
+      const url = identifier.platform && PLATFORM_INFO[identifier.platform].profileUrl?.(identifier.handle);
+      return url ? url.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, "") : `@${identifier.handle}`;
+    }
+    case "address":
+      return identifier.address;
+    case "qieName":
+      return identifier.name;
+    case "phone":
+    case "unknown":
+      return null;
+  }
 }

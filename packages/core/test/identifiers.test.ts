@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { detectAddress, parseBitcoinAddress, parseTronAddress, sameAddress, shortenAddress } from "../src/addresses";
-import { candidatePlatforms, parseIdentifier } from "../src/identifiers";
+import { candidatePlatforms, parseIdentifier, shareableQuery } from "../src/identifiers";
 import { maskPhone, normalizePhone } from "../src/phone";
 import { isValidHandle, normalizeHandle, platformFromIndex, PLATFORMS } from "../src/platforms";
 import { normalizeQieName } from "../src/qieId";
@@ -136,5 +136,29 @@ describe("platforms and names", () => {
     expect(normalizeQieName(" Anish.QIE ")).toBe("anish.qie");
     expect(normalizeQieName("anish")).toBeNull();
     expect(normalizeQieName("an_ish.qie")).toBeNull();
+  });
+});
+
+describe("shareableQuery", () => {
+  it.each([
+    ["https://www.instagram.com/Ada.Fashion/?igsh=abc123", "instagram.com/ada.fashion"],
+    ["tiktok.com/@ada.fashion", "tiktok.com/@ada.fashion"],
+    ["ig: @ada_fashion", "instagram.com/ada_fashion"],
+    ["https://twitter.com/ada_fashion", "x.com/ada_fashion"],
+    ["t.me/ada_fashion", "t.me/ada_fashion"],
+    ["@ada.fashion", "@ada.fashion"],
+    ["Ada.QIE", "ada.qie"],
+    ["TUNGxJisrxezhZaHcJCQn4mmnaE6vZnQ6g", "TUNGxJisrxezhZaHcJCQn4mmnaE6vZnQ6g"],
+  ])("shortens %s to %s, which reads back the same", (input, expected) => {
+    const identifier = parseIdentifier(input);
+    const query = shareableQuery(identifier);
+    expect(query).toBe(expected);
+    const { raw: _raw, ...again } = parseIdentifier(query!);
+    const { raw: _original, ...original } = identifier;
+    expect(again).toEqual(original);
+  });
+
+  it.each(["+234 803 123 4567", "wa.me/2348031234567", "???"])("never puts %s in a link", (input) => {
+    expect(shareableQuery(parseIdentifier(input))).toBeNull();
   });
 });
