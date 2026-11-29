@@ -58,16 +58,20 @@ function trade(overrides: Partial<TradeView>): TradeView {
   };
 }
 
-const request = (status: BindingRequestView["status"]): BindingRequestView => ({
+const request = (
+  status: BindingRequestView["status"],
+  overrides: Partial<BindingRequestView> = {},
+): BindingRequestView => ({
   id: 7,
   vendor: WALLET,
   platform: "tiktok",
   status,
   createdAt: NOW - DAY,
-  decidedAt: 0,
+  decidedAt: status === "pending" ? 0 : NOW - DAY / 2,
   decidedBy: "0x0000000000000000000000000000000000000000",
   subject: "0x00",
   display: "ada.fashion",
+  ...overrides,
 });
 
 const ids = (tasks: ReturnType<typeof sellerTasks>) => tasks.map((t) => t.id);
@@ -80,7 +84,7 @@ describe("sellerTasks", () => {
   it("puts unanswered disputes first and stops asking once the seller replies", () => {
     const open = trade({ dispute: "open", reason: "Wrong size" });
     const tasks = sellerTasks(vendor(), [request("pending")], [open, { ...open, id: 2 }], NOW);
-    expect(tasks[0]).toMatchObject({ id: "reply", tone: "urgent", title: "Reply to 2 buyers" });
+    expect(tasks[0]).toMatchObject({ id: "reply", tone: "urgent", title: "Reply to 2 buyers", action: "Reply" });
     expect(tasks.at(-1)).toMatchObject({ tone: "waiting", title: "TikTok @ada.fashion is under review" });
 
     const answered = sellerTasks(vendor(), [], [{ ...open, response: "Sent the right size today" }], NOW);
@@ -110,6 +114,22 @@ describe("sellerTasks", () => {
     expect(sellerTasks(vendor({ bindings }), [], [], NOW)).toEqual([]);
   });
 
+  it("asks to verify again after a rejection, until the page is sent again, verified, or the rejection is old", () => {
+    const rejected = request("rejected");
+    expect(sellerTasks(vendor(), [rejected], [], NOW)[0]).toMatchObject({
+      id: "rejected:7",
+      title: "TikTok @ada.fashion wasn't approved",
+      action: "Verify again",
+      platform: "tiktok",
+    });
+    expect(sellerTasks(vendor(), [rejected, request("pending", { id: 8 })], [], NOW).map((t) => t.id)).toEqual([
+      "review:8",
+    ]);
+    const live = binding("ada.fashion", { platform: "tiktok" });
+    expect(sellerTasks(vendor({ bindings: [live] }), [rejected], [], NOW)).toEqual([]);
+    expect(sellerTasks(vendor(), [request("rejected", { decidedAt: NOW - 30 * DAY })], [], NOW)).toEqual([]);
+  });
+
   it("flags a QIE ID that moved, missing payout addresses and a first receipt", () => {
     expect(ids(sellerTasks(vendor({ nameCurrent: false }), [], [], NOW))[0]).toBe("moved");
     expect(ids(sellerTasks(vendor({ payouts: [] }), [], [], NOW))).toContain("payouts");
@@ -123,5 +143,12 @@ describe("setupSteps", () => {
     expect(done(setupSteps(null, []))).toEqual([true, false, false, false]);
     expect(setupSteps(vendor({ bindings: [] }), [request("pending")])[2]?.label).toBe("Page under review");
     expect(done(setupSteps(vendor(), []))).toEqual([true, true, true, true]);
+  });
+
+  it("counts the pass as shared once the seller shares it, before any delivery", () => {
+    const fresh = vendor({ record: EMPTY_TRACK_RECORD });
+    expect(setupSteps(fresh, [])[3]?.done).toBe(false);
+    expect(setupSteps(fresh, [], true)[3]?.done).toBe(true);
+    expect(setupSteps(null, [], true)[3]?.done).toBe(false);
   });
 });
