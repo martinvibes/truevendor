@@ -155,7 +155,7 @@ run("Bank accounts on a QIE Mainnet fork", () => {
   it("confirms the payee for the seller and rejects an account they never published", async () => {
     const own = await check(`@${HANDLE}`, ACCOUNT, (v) => v.status === "match");
     expect(own.status).toBe("match");
-    expect(own.headline).toBe(`GTBank ····6789 belongs to ${NAME}`);
+    expect(own.headline).toBe(`GTBank ····6789 is on ${NAME}'s pass`);
     expect(own.trace.at(-1)).toMatchObject({ step: "payee", result: "pass" });
 
     const other = await check(`@${HANDLE}`, "0123450000", () => true);
