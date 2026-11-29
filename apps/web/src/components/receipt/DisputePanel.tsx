@@ -21,34 +21,41 @@ export function DisputePanel({ trade, sellerName }: { trade: TradeView; sellerNa
 
   if (dispute === "withdrawn") {
     return (
-      <section className="space-y-4" aria-labelledby="problem">
-        <h2 id="problem" className="wide text-xl font-bold text-ink-strong">
-          Problem withdrawn
-        </h2>
-        <p className="measure">The buyer reported a problem with this order, then withdrew it.</p>
+      <section className="panel space-y-4 p-5 sm:p-6" aria-labelledby="problem">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="problem" className="display text-lg">
+            Problem withdrawn
+          </h2>
+          <span className="chip">Withdrawn</span>
+        </div>
+        <p className="text-ink-soft">The buyer reported a problem, then withdrew it.</p>
         <DisputeThread reason={trade.reason} response={trade.response} seller={sellerName} />
       </section>
     );
   }
   if (dispute === "none" && !windowOpen) {
-    return <p className="text-thread">Problems could be reported until {formatDate(disputeClosesAt)}.</p>;
+    return <p className="num text-sm text-ink-soft">Problems could be reported until {formatDate(disputeClosesAt)}.</p>;
   }
 
+  const open = dispute === "open";
   return (
-    <section className="space-y-4" aria-labelledby="problem">
-      <h2 id="problem" className="wide text-xl font-bold text-ink-strong">
-        {dispute === "open" ? "Problem reported" : "Something wrong with this order?"}
-      </h2>
-      <p className="measure">
-        {dispute === "open"
-          ? `This order shows as disputed on ${sellerName}'s record. If they've made it right, withdraw it.`
-          : `If the item was faulty or not as described, report it. It shows as an open dispute on ${sellerName}'s public record until you withdraw it. You can report until ${formatDate(disputeClosesAt)}.`}
+    <section className={`panel space-y-4 p-5 sm:p-6 ${open ? "border-no-match/45" : ""}`} aria-labelledby="problem">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="problem" className="display text-lg">
+          {open ? "Problem reported" : "Something wrong?"}
+        </h2>
+        {open && <span className="chip chip-bad">Open dispute</span>}
+      </div>
+      <p className="num text-ink-soft">
+        {open
+          ? `It shows on ${sellerName}'s record. If they've made it right, withdraw it.`
+          : `Report it by ${formatDate(disputeClosesAt)}. It shows on ${sellerName}'s public record until you withdraw it.`}
       </p>
-      {dispute === "open" && <DisputeThread reason={trade.reason} response={trade.response} seller={sellerName} />}
-      <WalletGate intro={<p className="measure">Only the buyer&apos;s wallet can do this.</p>}>
+      {open && <DisputeThread reason={trade.reason} response={trade.response} seller={sellerName} />}
+      <WalletGate intro={<p className="text-sm text-ink-soft">Only the buyer&apos;s wallet can do this.</p>}>
         {(address) =>
           isAddressEqual(address, buyer) ? (
-            <DisputeActions tradeId={tradeId} open={dispute === "open"} />
+            <DisputeActions tradeId={tradeId} open={open} />
           ) : (
             <p className={ui.error}>Only the buyer who confirmed this delivery can change its dispute.</p>
           )
@@ -99,16 +106,18 @@ function DisputeActions({ tradeId, open }: { tradeId: number; open: boolean }) {
             aria-describedby="reason-hint"
             className={`${ui.input} mt-2`}
           />
-          <p id="reason-hint" className={`${ui.hint} mt-1`}>
-            Public and permanent. Describe the problem, not the person. {MAX_REASON_LENGTH - reason.length} characters
-            left.
+          <p id="reason-hint" className={`${ui.hint} num mt-1.5`}>
+            Public and permanent. Describe the problem, not the person. {MAX_REASON_LENGTH - reason.length} left.
           </p>
         </div>
       )}
-      <button type="button" className={open ? ui.secondary : ui.primary} disabled={busy || (!open && !reason.trim())} onClick={submit}>
-        {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-        {open ? "Withdraw my dispute" : "Report a problem"}
-      </button>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+        <button type="button" className={ui.secondary} disabled={busy || (!open && !reason.trim())} onClick={submit}>
+          {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+          {open ? "Withdraw my dispute" : "Report a problem"}
+        </button>
+        <p className="text-sm text-ink-soft">Free. You only sign.</p>
+      </div>
       {error && <p className={ui.error}>{error}</p>}
     </div>
   );

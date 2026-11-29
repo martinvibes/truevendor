@@ -1,7 +1,7 @@
 "use client";
 
 import { decodeReceiptOffer, explorerTxUrl, receiptTypedData, shortenAddress, tradeLogAbi } from "@truevendor/core";
-import { LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { isAddressEqual, type Hex } from "viem";
@@ -18,15 +18,15 @@ export function ConfirmDelivery({ payload, sellerName }: { payload: string; sell
   const buyer = offer.receipt.buyer;
 
   return (
-    <section className="space-y-4" aria-labelledby="confirm">
-      <h2 id="confirm" className="wide text-xl font-bold text-ink-strong">
-        Confirm with your wallet
+    <section className="panel-strong space-y-4 p-5 sm:p-6" aria-labelledby="confirm">
+      <h2 id="confirm" className="display text-xl">
+        Confirm delivery
       </h2>
       <WalletGate
         intro={
-          <p className="measure">
-            Connect wallet <span className="font-mono">{shortenAddress(buyer)}</span>. It&apos;s the only wallet that can
-            confirm this delivery.
+          <p className="text-ink-soft">
+            Connect <span className="font-mono text-ink">{shortenAddress(buyer)}</span>, the only wallet that can confirm
+            this.
           </p>
         }
       >
@@ -95,8 +95,12 @@ function ConfirmButton({ payload, sellerName }: { payload: string; sellerName: s
 
   if (hash) {
     return (
-      <p className={ui.success} role="status">
-        Confirmed. The delivery is now on {sellerName}&apos;s record.{" "}
+      <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-ink-soft">
+        <span className="chip chip-ok">
+          <Check className="size-3.5" aria-hidden strokeWidth={3} />
+          Co-signed
+        </span>
+        <span>On {sellerName}&apos;s record.</span>
         <a href={explorerTxUrl(hash)} className={ui.link}>
           View on QIE explorer
         </a>
@@ -105,13 +109,15 @@ function ConfirmButton({ payload, sellerName }: { payload: string; sellerName: s
   }
 
   return (
-    <div className="space-y-3">
-      <button type="button" className={ui.primary} disabled={busy} onClick={confirm}>
-        {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-        I received it. Confirm delivery
-      </button>
-      <p className={ui.hint}>Free. Your wallet asks you to sign; TrueVendor pays the network fee.</p>
-      <p className={ui.hint}>Not received, or not what you ordered? Don&apos;t confirm. Talk to the seller first.</p>
+    <div className="space-y-4" aria-live="polite">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+        <button type="button" className={ui.primary} disabled={busy} onClick={confirm}>
+          {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+          Confirm delivery
+        </button>
+        <p className="text-sm font-medium text-ink">Free. You only sign.</p>
+      </div>
+      <p className="text-sm text-ink-soft">Not received, or not what you ordered? Don&apos;t confirm. Talk to the seller first.</p>
       {error && <p className={ui.error}>{error}</p>}
     </div>
   );
