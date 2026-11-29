@@ -1,11 +1,13 @@
 "use client";
 
 import { normalizeQieName, shortenAddress, trueVendorRegistryAbi } from "@truevendor/core";
-import { Check, LoaderCircle } from "lucide-react";
+import { ArrowUpRight, Check, LoaderCircle } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { encodeFunctionData, isAddressEqual, type Address } from "viem";
 
+import { QieLogo } from "@/components/QieLogo";
 import { deployment } from "@/lib/config";
+import { QIE_WALLET_URL } from "@/lib/sellerTasks";
 import { ui } from "@/lib/ui";
 import { useReader } from "@/lib/useReader";
 import { describeError, useSponsoredWrite } from "@/lib/useSponsoredWrite";
@@ -18,6 +20,7 @@ type Lookup =
   | { kind: "missing"; name: string }
   | { kind: "invalid" };
 
+/** Links the seller's QIE ID to TrueVendor, once it resolves to the connected wallet. */
 export function RegisterPanel({ address, onRegistered }: { address: Address; onRegistered: () => void }) {
   const { qieId } = useReader();
   const send = useSponsoredWrite();
@@ -58,67 +61,84 @@ export function RegisterPanel({ address, onRegistered }: { address: Address; onR
   }
 
   return (
-    <section className="space-y-5" aria-labelledby="register">
-      <h2 id="register" className={ui.sectionTitle}>
-        Register your QIE ID
-      </h2>
-      <p className="measure">
-        Your QIE ID is your seller name on TrueVendor. Buyers see it on every check, and your payout addresses come
-        straight from its records. It must point to the wallet you connected.
-      </p>
-      <form onSubmit={check} className="space-y-3">
+    <div>
+      <form onSubmit={check} className="space-y-2">
         <label htmlFor="qie-name" className={ui.label}>
-          QIE ID
+          Your QIE ID
         </label>
         <div className="flex flex-col gap-3 sm:flex-row">
-          <input
-            id="qie-name"
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              setLookup({ kind: "idle" });
-            }}
-            placeholder="adafashion.qie"
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            className={ui.input}
-          />
+          <div className="relative flex-1">
+            <QieLogo name="qie-id" size={22} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2" />
+            <input
+              id="qie-name"
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                setLookup({ kind: "idle" });
+              }}
+              placeholder="adafashion.qie"
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              className={`${ui.inputMono} pl-12`}
+            />
+          </div>
           <button type="submit" className={ui.secondary} disabled={!input.trim() || lookup.kind === "checking"}>
             {lookup.kind === "checking" && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
             Check name
           </button>
         </div>
+        <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-ink-mute">
+          No QIE ID yet?
+          <a
+            href={QIE_WALLET_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${ui.link} inline-flex items-center gap-1.5`}
+          >
+            <QieLogo name="qie-wallet" size={16} />
+            Create one in QIE Wallet
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </a>
+        </p>
       </form>
 
-      <div aria-live="polite">
-        {lookup.kind === "invalid" && <p className={ui.error}>QIE IDs use lowercase letters, numbers and hyphens, like adafashion.qie.</p>}
+      <div aria-live="polite" className="space-y-4 [&:not(:empty)]:mt-4">
+        {lookup.kind === "invalid" && (
+          <p className={ui.error}>QIE IDs use lowercase letters, numbers and hyphens, like adafashion.qie.</p>
+        )}
         {lookup.kind === "missing" && (
           <p className={ui.error}>
-            {lookup.name} doesn&apos;t exist or has no EVM address set. Create it in the QIE Wallet app, then try again.
+            <span className="font-mono">{lookup.name}</span> doesn&apos;t exist or has no EVM address set. Create it in
+            QIE Wallet, then check again.
           </p>
         )}
         {lookup.kind === "elsewhere" && (
           <p className={ui.error}>
-            {lookup.name} points to {shortenAddress(lookup.resolved)}, not this wallet. Connect that wallet, or set
-            your QIE ID&apos;s EVM address to {shortenAddress(address)} in the QIE app.
+            <span className="font-mono">{lookup.name}</span> points to{" "}
+            <span className="font-mono">{shortenAddress(lookup.resolved)}</span>, not this wallet. Connect that wallet,
+            or point it to <span className="font-mono">{shortenAddress(address)}</span> in QIE Wallet.
           </p>
         )}
         {lookup.kind === "yours" && (
-          <div className="space-y-4">
-            <p className={ui.success}>
-              <Check className="mr-1.5 inline size-4 text-positive" aria-hidden />
-              {lookup.name} points to this wallet.
+          <>
+            <p className={`${ui.success} flex items-center gap-2`}>
+              <Check className="size-4 shrink-0 text-match" aria-hidden />
+              <span>
+                <span className="font-mono">{lookup.name}</span> points to this wallet.
+              </span>
             </p>
-            <button type="button" className={ui.primary} disabled={submitting} onClick={() => register(lookup.name)}>
-              {submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-              Register {lookup.name}
-            </button>
-            <p className={ui.hint}>Free: TrueVendor pays the network fee. Your wallet only asks you to sign.</p>
-          </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button type="button" className={ui.primary} disabled={submitting} onClick={() => register(lookup.name)}>
+                {submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+                Link {lookup.name}
+              </button>
+              <p className={ui.hint}>Free. You only sign.</p>
+            </div>
+          </>
         )}
         {error && <p className={ui.error}>{error}</p>}
       </div>
-    </section>
+    </div>
   );
 }

@@ -18,11 +18,14 @@ import { LoaderCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { encodeFunctionData, type Address, type Hex } from "viem";
 
+import { BrandIcon } from "@/components/BrandIcon";
 import { CopyButton } from "@/components/CopyButton";
 import type { ApiError } from "@/lib/api";
 import { deployment, VERIFY_WHATSAPP } from "@/lib/config";
 import { ui } from "@/lib/ui";
 import { describeError, useSponsoredWrite } from "@/lib/useSponsoredWrite";
+
+import { CODE_SLOT } from "./PageHandle";
 
 interface Target {
   subject: Hex;
@@ -31,22 +34,29 @@ interface Target {
 
 const AVAILABLE = PLATFORMS.filter((p) => p !== "whatsapp" || VERIFY_WHATSAPP);
 
+/**
+ * The bio-code flow: pick where you sell, enter the handle (or number), put the code in the bio
+ * (or send it on WhatsApp), then submit for an attester to check.
+ */
 export function AddChannelForm({
   vendor,
   qieName,
   bindings,
   pending,
+  initial,
   onSubmitted,
 }: {
   vendor: Address;
   qieName: string;
   bindings: BindingView[];
   pending: BindingRequestView[];
+  /** Pre-fills the form, e.g. to renew a page. WhatsApp numbers are never pre-filled. */
+  initial?: { platform: Platform; handle: string };
   onSubmitted: () => void;
 }) {
   const send = useSponsoredWrite();
-  const [platform, setPlatform] = useState<Platform>("instagram");
-  const [value, setValue] = useState("");
+  const [platform, setPlatform] = useState<Platform>(initial?.platform ?? "instagram");
+  const [value, setValue] = useState(initial && initial.platform !== "whatsapp" ? initial.handle : "");
   const [phoneTarget, setPhoneTarget] = useState<Target | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,105 +123,131 @@ export function AddChannelForm({
     VERIFY_WHATSAPP && code
       ? `https://wa.me/${VERIFY_WHATSAPP}?text=${encodeURIComponent(`TrueVendor verification ${code} for ${qieName}`)}`
       : null;
+  const shownTarget = target ? (platform === "whatsapp" ? target.display : `@${target.display}`) : "";
+
+  const showCode = Boolean(code && target && !alreadyPending);
 
   return (
-    <div className="space-y-5 rounded-2xl border-2 border-rule p-4 sm:p-6">
-      <h3 className="font-bold text-ink-strong">Verify a page</h3>
-      <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
-        <div>
-          <label htmlFor="platform" className={ui.label}>
-            Where you sell
-          </label>
-          <select
-            id="platform"
-            value={platform}
-            onChange={(e) => {
-              setPlatform(e.target.value as Platform);
-              setPhoneTarget(null);
-              setError(null);
-            }}
-            className={`${ui.select} mt-2`}
-          >
+    <div>
+      <div className="space-y-5">
+        <fieldset>
+          <legend className={ui.label}>Where you sell</legend>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {AVAILABLE.map((p) => (
-              <option key={p} value={p}>
+              <button
+                key={p}
+                type="button"
+                aria-pressed={platform === p}
+                onClick={() => {
+                  setPlatform(p);
+                  setPhoneTarget(null);
+                  setError(null);
+                }}
+                className={`flex h-11 items-center gap-2.5 rounded-[10px] border-[1.5px] px-3 text-sm font-semibold ${
+                  platform === p
+                    ? "border-gold-3 bg-gold-tint text-ink"
+                    : "border-line-strong text-ink-soft hover:border-gold-3 hover:text-ink"
+                }`}
+              >
+                <BrandIcon name={p} size={18} />
                 {PLATFORM_INFO[p].label}
-              </option>
+              </button>
             ))}
-          </select>
-        </div>
+          </div>
+        </fieldset>
+
         <div>
           <label htmlFor="channel" className={ui.label}>
-            {platform === "whatsapp" ? "WhatsApp number" : "Username"}
+            {platform === "whatsapp" ? "WhatsApp number" : `${info.label} username`}
           </label>
-          <input
-            id="channel"
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value);
-              setPhoneTarget(null);
-            }}
-            placeholder={platform === "whatsapp" ? "0803 123 4567" : "ada.fashion"}
-            inputMode={platform === "whatsapp" ? "tel" : "text"}
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            className={`${ui.input} mt-2`}
-          />
+          <div className="relative mt-2">
+            {platform !== "whatsapp" && (
+              <span
+                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-ink-mute"
+                aria-hidden
+              >
+                @
+              </span>
+            )}
+            <input
+              id="channel"
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setPhoneTarget(null);
+              }}
+              placeholder={platform === "whatsapp" ? "0803 123 4567" : "ada.fashion"}
+              inputMode={platform === "whatsapp" ? "tel" : "text"}
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              className={`${ui.inputMono} ${platform === "whatsapp" ? "" : "pl-8"}`}
+            />
+          </div>
           {isHandlePlatform(platform) && value && !handleTarget && (
-            <p className="mt-2 text-sm text-danger">That isn&apos;t a valid {info.label} username.</p>
+            <p className="mt-2 text-sm text-no-match">That isn&apos;t a valid {info.label} username.</p>
           )}
         </div>
+
+        {platform === "whatsapp" && !phoneTarget && (
+          <button type="button" className={ui.secondary} disabled={busy || value.length < 7} onClick={lookupPhone}>
+            {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+            Get my code
+          </button>
+        )}
       </div>
 
-      {platform === "whatsapp" && !phoneTarget && (
-        <button type="button" className={ui.secondary} disabled={busy || value.length < 7} onClick={lookupPhone}>
-          {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-          Get my code
-        </button>
-      )}
+      <div aria-live="polite">
+        {(alreadyPending || showCode || error) && (
+          <div className="mt-6 space-y-5">
+            {alreadyPending && <p className={ui.success}>This page is already waiting for review.</p>}
 
-      {alreadyPending && <p className={ui.success}>This page is already waiting for review. It&apos;s listed above.</p>}
-
-      {code && target && !alreadyPending && (
-        <ol className="space-y-5">
-          <li className="space-y-2">
-            <p className="font-semibold text-ink-strong">
-              1.{" "}
-              {platform === "whatsapp"
-                ? `Send this code to TrueVendor Verify from ${target.display}`
-                : `Add this code anywhere in your ${info.label} bio`}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <code className="rounded-lg bg-surface px-3 py-2 font-mono text-xl tracking-wider text-ink-strong">{code}</code>
-              <CopyButton value={code} />
-              {whatsappLink && platform === "whatsapp" && (
-                <a href={whatsappLink} target="_blank" rel="noopener noreferrer" className={ui.secondary}>
-                  Open WhatsApp
-                </a>
-              )}
-            </div>
-            <p className={ui.hint}>
-              The code is unique to your wallet and this page, so a copycat can&apos;t reuse it.
-              {platform !== "whatsapp" && " Keep it in your bio until you're approved, then remove it if you like."}
-            </p>
-          </li>
-          <li className="space-y-2">
-            <p className="font-semibold text-ink-strong">2. Submit for review</p>
-            {verified && (
-              <p className={ui.hint}>
-                Already verified until {formatDate(verified.expiresAt)}. Submitting again renews it.
-              </p>
+            {showCode && code && target && (
+              <ol className="steps">
+                <li className="space-y-3">
+                  <p className="font-semibold">
+                    {platform === "whatsapp"
+                      ? `Send this code from ${target.display}`
+                      : `Add this code to your ${info.label} bio`}
+                  </p>
+                  <div className={`${CODE_SLOT} flex flex-wrap items-center gap-3 px-4 py-3`}>
+                    <BrandIcon name={platform} size={24} label />
+                    <code className="num font-mono text-xl font-semibold tracking-[0.12em] sm:text-2xl">{code}</code>
+                    <span className="ml-auto flex flex-wrap gap-2">
+                      <CopyButton value={code} label="Copy code" />
+                      {whatsappLink && platform === "whatsapp" && (
+                        <a href={whatsappLink} target="_blank" rel="noopener noreferrer" className={ui.secondarySm}>
+                          <BrandIcon name="whatsapp" size={16} />
+                          Open WhatsApp
+                        </a>
+                      )}
+                    </span>
+                  </div>
+                  <p className={ui.hint}>
+                    Only works for your wallet and this page.
+                    {platform !== "whatsapp" && " Keep it there until you're approved."}
+                  </p>
+                </li>
+                <li className="space-y-3">
+                  <p className="font-semibold">Submit for review</p>
+                  {verified && (
+                    <p className={ui.hint}>Verified until {formatDate(verified.expiresAt)}. Submitting again renews it.</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <button type="button" className={ui.primary} disabled={busy} onClick={submit}>
+                      {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+                      Submit {shownTarget}
+                    </button>
+                    <p className={ui.hint}>Free. You only sign.</p>
+                  </div>
+                </li>
+              </ol>
             )}
-            <button type="button" className={ui.primary} disabled={busy} onClick={submit}>
-              {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-              Submit {platform === "whatsapp" ? target.display : `@${target.display}`} for review
-            </button>
-            <p className={ui.hint}>A TrueVendor attester checks the code and approves it on QIE Mainnet.</p>
-          </li>
-        </ol>
-      )}
 
-      {error && <p className={ui.error}>{error}</p>}
+            {error && <p className={ui.error}>{error}</p>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
