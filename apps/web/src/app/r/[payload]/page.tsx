@@ -118,7 +118,8 @@ export default async function ReceiptPage({ params }: Props) {
       )}
 
       {!isProtected && !recorded && <ConfirmDelivery payload={payload} sellerName={sellerName} />}
-      {trade && <DisputePanel trade={trade} sellerName={sellerName} />}
+      {/* A protected order's money is already released, so only a record dispute that already exists is shown. */}
+      {trade && (!isProtected || trade.dispute !== "none") && <DisputePanel trade={trade} sellerName={sellerName} />}
     </div>
   );
 }

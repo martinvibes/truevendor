@@ -13,6 +13,7 @@ import { deployment } from "@/lib/config";
 import { ui } from "@/lib/ui";
 import { useReader } from "@/lib/useReader";
 
+import { EscrowDisputes } from "./EscrowDisputes";
 import { RequestCard, type Conflict } from "./RequestCard";
 
 export function AttesterConsole() {
@@ -123,6 +124,8 @@ function Queue() {
           ))
         )}
       </section>
+
+      <EscrowDisputes />
 
       {decided.length > 0 && (
         <section className="space-y-4" aria-labelledby="decided">

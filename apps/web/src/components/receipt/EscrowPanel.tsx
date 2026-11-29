@@ -228,49 +228,87 @@ function HeldActions({ escrow, payload, sellerName }: { escrow: ApiEscrow; paylo
   );
 }
 
-const SETTLED: Record<string, { stage: EscrowStage; chip: string; chipClass: string }> = {
-  confirmed: { stage: "released", chip: "Released", chipClass: "chip chip-ok" },
-  claimed: { stage: "released", chip: "Released", chipClass: "chip chip-ok" },
-  refunded: { stage: "refunded", chip: "Refunded", chipClass: "chip chip-ok" },
-  resolved: { stage: "split", chip: "Settled", chipClass: "chip" },
-};
+type Settled = { stage: EscrowStage; chip: string; chipClass: string; title: string; line: string | null };
 
-function SettledPanel({ escrow, sellerName }: { escrow: ApiEscrow; sellerName: string }) {
-  const settled = SETTLED[escrow.status] ?? SETTLED.confirmed!;
+/** How a closed escrow ended, in the buyer's words. A review can refund in full, pay in full or split. */
+function settledView(escrow: ApiEscrow, sellerName: string): Settled {
   const amount = BigInt(escrow.amount);
   const back = BigInt(escrow.refunded);
   const date = formatDate(escrow.closedAt);
-  const line =
-    escrow.status === "confirmed"
-      ? `${qusdcText(amount)} QUSDC went to ${sellerName} on ${date}, when you confirmed delivery.`
-      : escrow.status === "claimed"
-        ? `${qusdcText(amount)} QUSDC went to ${sellerName} on ${date}, after the protection window.`
-        : escrow.status === "refunded"
-          ? `${qusdcText(back)} QUSDC came back to you on ${date}.`
-          : `${qusdcText(back)} QUSDC back to you, ${qusdcText(amount - back)} QUSDC to ${sellerName}, on ${date}.`;
-  const title =
-    escrow.status === "refunded" ? "Back in your wallet" : escrow.status === "resolved" ? "Split after review" : `Paid to ${sellerName}`;
+  const paid = { stage: "released", chip: "Released", chipClass: "chip chip-ok" } as const;
+  const refunded = { stage: "refunded", chip: "Refunded", chipClass: "chip chip-ok" } as const;
+  switch (escrow.status) {
+    case "claimed":
+      return {
+        ...paid,
+        title: `Paid to ${sellerName}`,
+        line: `${qusdcText(amount)} QUSDC went to ${sellerName} on ${date}, after the protection window.`,
+      };
+    case "refunded":
+      return { ...refunded, title: "Back in your wallet", line: `${qusdcText(back)} QUSDC came back to you on ${date}.` };
+    case "resolved":
+      if (back === amount) {
+        return { ...refunded, title: "Refunded after review", line: `${qusdcText(back)} QUSDC came back to you on ${date}.` };
+      }
+      if (back === 0n) {
+        return {
+          ...paid,
+          chip: "Settled",
+          title: `Paid to ${sellerName} after review`,
+          line: `${qusdcText(amount)} QUSDC went to ${sellerName} on ${date}.`,
+        };
+      }
+      return { stage: "split", chip: "Settled", chipClass: "chip", title: "Split after review", line: null };
+    default:
+      return {
+        ...paid,
+        title: `Paid to ${sellerName}`,
+        line: `${qusdcText(amount)} QUSDC went to ${sellerName} on ${date}, when you confirmed delivery.`,
+      };
+  }
+}
+
+function SettledPanel({ escrow, sellerName }: { escrow: ApiEscrow; sellerName: string }) {
+  const settled = settledView(escrow, sellerName);
+  const amount = BigInt(escrow.amount);
+  const back = BigInt(escrow.refunded);
 
   return (
     <section className="panel space-y-5 p-5 sm:p-6" aria-labelledby="settled">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="settled" className="display min-w-0 text-lg break-words">
-          {title}
+          {settled.title}
         </h2>
         <span className={settled.chipClass}>{settled.chip}</span>
       </div>
       <EscrowTrack stage={settled.stage} seller={sellerName} />
-      <p className="num flex items-start gap-2.5 text-ink-soft">
-        <QieLogo name="qusdc" size={20} className="mt-0.5" />
-        <span className="min-w-0">{line}</span>
-      </p>
+      {settled.line ? (
+        <p className="num flex items-start gap-2.5 text-ink-soft">
+          <QieLogo name="qusdc" size={20} className="mt-0.5" />
+          <span className="min-w-0">{settled.line}</span>
+        </p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3">
+          <Fact label="Back to you">
+            <QieLogo name="qusdc" size={20} />
+            <span className="num">{qusdcText(back)} QUSDC</span>
+          </Fact>
+          <Fact label={`To ${sellerName}`}>
+            <QieLogo name="qusdc" size={20} />
+            <span className="num">{qusdcText(amount - back)} QUSDC</span>
+          </Fact>
+          <Fact label="Settled on">
+            <span className="num">{formatDate(escrow.closedAt)}</span>
+          </Fact>
+        </dl>
+      )}
       {escrow.resolution && (
         <figure className="rounded-[12px] border border-line bg-surface-2 px-4 py-3">
           <figcaption className="label">The reviewer wrote</figcaption>
           <blockquote className="mt-1 break-words text-ink">{escrow.resolution}</blockquote>
         </figure>
       )}
-      {escrow.reason && <DisputeThread reason={escrow.reason} response={escrow.response} seller={sellerName} />}
+      {escrow.reason && <DisputeThread reason={escrow.reason} response={escrow.response} seller={sellerName} closed />}
     </section>
   );
 }
