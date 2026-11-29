@@ -1,15 +1,20 @@
-import { explorerAddressUrl, vendorSignals } from "@truevendor/core";
+import { daysBetween, explorerAddressUrl, formatDate, NEW_SELLER_DAYS, plural } from "@truevendor/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ChannelList } from "@/components/ChannelList";
 import { CopyButton } from "@/components/CopyButton";
-import { PayoutList } from "@/components/PayoutList";
-import { SignalList } from "@/components/SignalList";
+import { QieLogo } from "@/components/QieLogo";
+import { Seal } from "@/components/Seal";
+import { Stamp } from "@/components/Stamp";
 import { toApiVendor } from "@/lib/api";
 import { SITE_NAME } from "@/lib/config";
 import { requestOrigin } from "@/server/origin";
 import { vendorByName } from "@/server/vendorByName";
+
+import { CheckAgainst } from "./CheckAgainst";
+import { PayHere } from "./PayHere";
+import { Record } from "./Record";
 
 export const dynamic = "force-dynamic";
 
@@ -61,69 +66,91 @@ export default async function VendorPage({ params }: Props) {
   const { name: segment } = await params;
   const { name, vendor } = await vendorByName(segment);
 
-  if (!name || !vendor) {
-    return (
-      <section className="pt-10 sm:pt-16">
-        <p className="wide text-3xl font-extrabold text-ink-strong">Not a verified seller</p>
-        <p className="measure mt-4 text-lg">
-          {name ? `${name} hasn't registered on TrueVendor.` : "That isn't a valid QIE ID."} If someone sent you this
-          link as proof, treat it as unverified and don&apos;t pay up front.
-        </p>
-        <Link href="/" className="mt-6 inline-block font-semibold underline underline-offset-4">
-          Check a seller
-        </Link>
-      </section>
-    );
-  }
+  if (!name || !vendor) return <NotVerified name={name} />;
 
   const origin = await requestOrigin();
   const profile = toApiVendor(vendor, origin);
-  const signals = vendorSignals(vendor, Math.floor(Date.now() / 1000));
+  const isNew = daysBetween(vendor.registeredAt, Math.floor(Date.now() / 1000)) < NEW_SELLER_DAYS;
+  const { trades } = vendor.record;
 
   return (
-    <article className="space-y-12 pt-10 sm:pt-16">
-      <header>
-        <p className="text-thread">Verified seller on TrueVendor</p>
-        <h1 className="wide mt-1 text-3xl font-extrabold break-all text-ink-strong sm:text-4xl">{vendor.qieName}</h1>
-        {!vendor.nameCurrent && (
-          <p role="alert" className="mt-6 -mx-4 bg-no-match px-4 py-4 font-semibold text-on-no-match sm:mx-0 sm:rounded-xl">
-            This QIE ID now points to a different wallet. Don&apos;t pay until the seller re-verifies.
-          </p>
+    <div className="wrap py-10 sm:py-14">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-x-12 lg:gap-y-8">
+        <header className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left lg:col-start-1">
+          {vendor.nameCurrent ? <Seal size={104} /> : <Stamp status="unverified" size={104} />}
+          <div className="min-w-0">
+            <h1
+              className={`display text-[clamp(2.1rem,7vw,3.6rem)] leading-[1.02] break-all ${vendor.nameCurrent ? "pressed" : ""}`}
+            >
+              {vendor.qieName}
+            </h1>
+            {vendor.nameCurrent ? (
+              <p className="num mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-ink-soft sm:justify-start">
+                <span>Verified seller since {formatDate(vendor.registeredAt)}</span>
+                <span aria-hidden className="hidden sm:inline">
+                  ·
+                </span>
+                <span>{trades > 0 ? plural(trades, "co-signed delivery", "co-signed deliveries") : "No deliveries yet"}</span>
+                {isNew && <span className="chip chip-wait">New seller</span>}
+              </p>
+            ) : (
+              <p role="alert" className="note note-bad mt-4 text-left text-ink">
+                This QIE ID now points to a different wallet. Don&apos;t pay until the seller re-verifies.
+              </p>
+            )}
+          </div>
+        </header>
+
+        <aside className="space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1" aria-label="Paying this seller">
+          <div className="space-y-6 lg:sticky lg:top-24">
+            {vendor.nameCurrent && <PayHere payouts={profile.payouts} qieName={vendor.qieName} />}
+            <CheckAgainst qieName={vendor.qieName} />
+          </div>
+        </aside>
+
+        <div className="min-w-0 space-y-6 lg:col-start-1">
+          <section className="panel px-4 pt-4 pb-1 sm:px-6 sm:pt-5" aria-labelledby="pages">
+            <h2 id="pages" className="display text-lg">
+              Verified pages
+            </h2>
+            <ChannelList channels={profile.channels} className="mt-1" />
+          </section>
+
+          <Record address={vendor.address} qieName={vendor.qieName} record={vendor.record} />
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+            <CopyButton value={profile.profileUrl} label="Copy pass link" />
+            <a
+              href={explorerAddressUrl(vendor.address)}
+              className="inline-flex items-center gap-2 text-ink-soft underline decoration-line-strong underline-offset-4 hover:text-ink"
+            >
+              <QieLogo name="qie" size={16} />
+              Seller wallet on QIE explorer
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NotVerified({ name }: { name: string | null }) {
+  return (
+    <div className="wrap-narrow flex flex-col items-center py-16 text-center sm:py-24">
+      <Stamp status="unverified" size={148} />
+      <h1 className="display mt-7 text-[clamp(1.7rem,5vw,2.4rem)]">Not a verified seller</h1>
+      <p className="mt-3 break-words text-ink-soft">
+        {name ? (
+          <>
+            <span className="font-mono text-ink">{name}</span> isn&apos;t registered on TrueVendor. Don&apos;t pay up front.
+          </>
+        ) : (
+          "That isn't a valid QIE ID. Don't pay up front."
         )}
-      </header>
-
-      {vendor.nameCurrent && (
-        <section className="space-y-3" aria-labelledby="pay">
-          <h2 id="pay" className="wide text-xl font-bold text-ink-strong">
-            Pay only here
-          </h2>
-          <PayoutList payouts={profile.payouts} qieName={vendor.qieName} />
-          <p className="text-sm text-thread">
-            Read live from {vendor.qieName}&apos;s QIE ID. Only the owner of the name can change these.
-          </p>
-        </section>
-      )}
-
-      <section className="space-y-3" aria-labelledby="pages">
-        <h2 id="pages" className="wide text-xl font-bold text-ink-strong">
-          Verified pages
-        </h2>
-        <ChannelList channels={profile.channels} />
-      </section>
-
-      <section className="space-y-3" aria-labelledby="record">
-        <h2 id="record" className="wide text-xl font-bold text-ink-strong">
-          What we know
-        </h2>
-        <SignalList signals={signals} />
-      </section>
-
-      <section className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-rule pt-6 text-sm">
-        <CopyButton value={profile.profileUrl} label="Copy profile link" />
-        <a href={explorerAddressUrl(vendor.address)} className="text-thread underline underline-offset-4 hover:text-ink">
-          Seller wallet on QIE explorer
-        </a>
-      </section>
-    </article>
+      </p>
+      <Link href="/" className="btn btn-ghost mt-7">
+        Check a seller
+      </Link>
+    </div>
   );
 }
