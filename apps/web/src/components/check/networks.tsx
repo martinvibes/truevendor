@@ -15,15 +15,8 @@ export const NETWORK_LABEL: Readonly<Record<PayoutChain, string>> = {
 export function NetworkMark({ chain, size = 22 }: { chain: PayoutChain; size?: number }) {
   switch (chain) {
     case "evm":
-      // The QIE mark is drawn for white; give it a white disc so it reads on the navy counter too.
-      return (
-        <span
-          className="grid shrink-0 place-items-center rounded-full border border-line bg-[#fff]"
-          style={{ width: size, height: size }}
-        >
-          <QieLogo name="qie" size={Math.round(size * 0.82)} />
-        </span>
-      );
+      // QieLogo brings its own white tile, so it reads on the navy counter too.
+      return <QieLogo name="qie" size={size} />;
     case "tron":
       return (
         <span className="relative inline-block shrink-0" style={{ width: size, height: size }} aria-hidden="true">

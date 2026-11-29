@@ -157,6 +157,7 @@ export default async function Image() {
         <MatchStamp px={330} />
       </div>
     ),
-    { ...size, fonts },
+    // Offline nothing downloads, and an empty font list fails to render: leave it out for the built-in face.
+    { ...size, ...(fonts.length > 0 ? { fonts } : {}) },
   );
 }
