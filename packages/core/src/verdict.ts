@@ -1,6 +1,7 @@
 import type { Hex } from "viem";
 
 import { PAYOUT_CHAIN_LABEL, sameAddress, shortenAddress, type PayoutChain } from "./addresses";
+import { bankName, couldBeMobileNumber, maskBankAccount } from "./bank";
 import { candidatePlatforms, parseIdentifier, type Identifier } from "./identifiers";
 import {
   describeLookalike,
@@ -11,7 +12,7 @@ import {
 import { PLATFORM_INFO, type HandlePlatform, type Platform } from "./platforms";
 import { formatDate } from "./format";
 import { vendorSignals, type Signal } from "./standing";
-import type { BindingView, PayoutAddress, RegistrySnapshot, VendorProfile } from "./types";
+import type { BindingView, PayeeAccountView, PayoutAddress, RegistrySnapshot, VendorProfile } from "./types";
 
 /**
  * Confirmation-of-Payee outcomes, modelled on bank CoP schemes:
@@ -27,7 +28,9 @@ export type MatchedVia =
   | { type: "binding"; binding: BindingView }
   | { type: "payout"; payout: PayoutAddress }
   | { type: "wallet" }
-  | { type: "name" };
+  | { type: "name" }
+  /** A bank account the seller published on their profile (self-declared, not attested). */
+  | { type: "bankAccount"; account: PayeeAccountView };
 
 export interface Suggestion {
   vendor: VendorProfile;
@@ -46,6 +49,8 @@ export interface Verdict {
   identifier: Identifier;
   vendor?: VendorProfile;
   via?: MatchedVia;
+  /** Bank account checks: every verified seller that published the account. */
+  listedBy?: VendorProfile[];
   suggestions: Suggestion[];
   signals: Signal[];
   /** Unix seconds the snapshot was read. */
@@ -57,6 +62,8 @@ export interface CheckOptions {
   now?: number;
   /** Server-side keyed commitment for phone numbers. Phone checks are impossible without it. */
   phoneCommitment?: (e164: string) => Hex;
+  /** Server-side keyed commitment for bank account numbers. Bank checks are impossible without it. */
+  bankAccountCommitment?: (nuban: string) => Hex;
 }
 
 interface Located {
@@ -89,6 +96,8 @@ export function checkIdentifier(
       return checkHandle(ctx, identifier);
     case "phone":
       return checkPhone(ctx, identifier);
+    case "bankAccount":
+      return checkBankAccount(ctx, identifier);
     case "address":
       return checkAddress(ctx, identifier);
     case "qieName":
@@ -200,7 +209,7 @@ function checkHandle(ctx: Context, identifier: Extract<Identifier, { kind: "hand
     status: "unverified",
     headline: `No verified seller uses ${label}`,
     detail:
-      "Nobody has proven they control this account. That isn't proof of a scam, but don't pay up front: ask the seller for their TrueVendor link or use payment with buyer protection.",
+      "Not on TrueVendor: nobody has proven they control this account. Don't pay until they verify. Ask the seller for their TrueVendor link, or pay with buyer protection.",
   });
 }
 
@@ -225,6 +234,141 @@ function checkPhone(ctx: Context, identifier: Extract<Identifier, { kind: "phone
     headline: "No verified seller uses this WhatsApp number",
     detail:
       "Nobody has proven they control this number. Ask the seller for their TrueVendor link, and never pay a number you were sent after the chat started.",
+  });
+}
+
+type BankAccountId = Extract<Identifier, { kind: "bankAccount" }>;
+
+interface Listing {
+  vendor: VendorProfile;
+  account: PayeeAccountView;
+}
+
+const SELF_PUBLISHED =
+  "Sellers add their own accounts and no attester checks them, so when you pay, make sure the account name your bank shows is the seller's.";
+
+/** The verified sellers that published this account number, or null when it can't be matched here. */
+function bankListings(ctx: Context, identifier: BankAccountId): Listing[] | null {
+  const commit = ctx.options.bankAccountCommitment;
+  if (!commit) return null;
+  const subject = commit(identifier.nuban).toLowerCase();
+  return verifiedVendors(ctx.snapshot).flatMap((vendor) =>
+    (vendor.payeeAccounts ?? [])
+      .filter((account) => account.subject.toLowerCase() === subject)
+      .map((account) => ({ vendor, account })),
+  );
+}
+
+/** The input names a different bank than the seller published for the same number. */
+function otherBank(identifier: BankAccountId, account: PayeeAccountView): boolean {
+  return !!identifier.bank && !!account.bank && identifier.bank !== account.bank;
+}
+
+function bankUnavailable(ctx: Context, identifier: BankAccountId, vendor?: VendorProfile): Verdict {
+  return verdict(ctx, identifier, {
+    status: "invalid",
+    headline: "Bank account checks are unavailable here",
+    detail: "Account numbers are matched privately on the TrueVendor server. Try the website or the API.",
+    vendor,
+  });
+}
+
+function checkBankAccount(ctx: Context, identifier: BankAccountId): Verdict {
+  const listings = bankListings(ctx, identifier);
+  if (!listings) return bankUnavailable(ctx, identifier);
+  const label = maskBankAccount(identifier.nuban, identifier.bank);
+  const listedBy = [...new Set(listings.map((l) => l.vendor))];
+
+  if (listedBy.length === 1) {
+    const { vendor, account } = listings[0]!;
+    if (otherBank(identifier, account)) {
+      return verdict(ctx, identifier, {
+        status: "unverified",
+        headline: `No verified seller lists ${label}`,
+        detail: `${vendor.qieName} published this number at ${bankName(account.bank!)}, not ${bankName(identifier.bank!)}. The same number at another bank is someone else's account. Check the bank you were given.`,
+        listedBy,
+      });
+    }
+    return verdict(ctx, identifier, {
+      status: "match",
+      headline: `${account.display} is on ${vendor.qieName}'s profile`,
+      detail: `${vendor.qieName} published this account on TrueVendor on ${formatDate(account.addedAt)}. ${SELF_PUBLISHED}`,
+      vendor,
+      via: { type: "bankAccount", account },
+      listedBy,
+    });
+  }
+
+  if (listedBy.length > 1) {
+    return verdict(ctx, identifier, {
+      status: "unverified",
+      headline: "More than one seller lists this account",
+      detail: `${listedBy.map((v) => v.qieName).join(", ")} all published it, so it can't tell you who you're paying. Ask the seller for their TrueVendor link and check the account against their profile.`,
+      listedBy,
+    });
+  }
+
+  const asPhone = couldBeMobileNumber(identifier.nuban) ? " If it's a phone number, include the leading 0." : "";
+  return verdict(ctx, identifier, {
+    status: "unverified",
+    headline: `No verified seller lists ${label}`,
+    detail: `Not on TrueVendor: no seller has published this account. Don't pay until they verify. Ask the seller for their TrueVendor link, and be wary of an account you were sent after the chat started.${asPhone}`,
+    listedBy: [],
+  });
+}
+
+/** Payee mode for bank accounts: is this account on that seller's own list? */
+function confirmBankAccount(ctx: Context, vendor: VendorProfile, identifier: BankAccountId): Verdict {
+  const listings = bankListings(ctx, identifier);
+  if (!listings) return bankUnavailable(ctx, identifier, vendor);
+  const label = maskBankAccount(identifier.nuban, identifier.bank);
+  const listedBy = [...new Set(listings.map((l) => l.vendor))];
+  const own = listings.find((l) => l.vendor.address === vendor.address)?.account;
+  const published = vendor.payeeAccounts ?? [];
+
+  if (own && otherBank(identifier, own)) {
+    return verdict(ctx, identifier, {
+      status: "no_match",
+      headline: `${vendor.qieName} published this number at ${bankName(own.bank!)}`,
+      detail: `You were given ${bankName(identifier.bank!)}. The same number at another bank is someone else's account. Pay only ${own.display}.`,
+      vendor,
+      listedBy,
+    });
+  }
+  if (own) {
+    return verdict(ctx, identifier, {
+      status: "match",
+      headline: `${own.display} belongs to ${vendor.qieName}`,
+      detail: `${vendor.qieName} published this account on their TrueVendor profile on ${formatDate(own.addedAt)}. ${SELF_PUBLISHED}`,
+      vendor,
+      via: { type: "bankAccount", account: own },
+      listedBy,
+    });
+  }
+
+  const other = listedBy.length === 1 ? listedBy[0] : undefined;
+  if (other) {
+    return verdict(ctx, identifier, {
+      status: "no_match",
+      headline: "That account is on a different seller's profile",
+      detail: `${label} is on ${other.qieName}'s profile, not ${vendor.qieName}'s. Don't pay until the seller explains why.`,
+      vendor,
+      listedBy,
+    });
+  }
+
+  const last4 = identifier.nuban.slice(-4);
+  const decoy = published.find((a) => a.last4 === last4);
+  return verdict(ctx, identifier, {
+    status: "no_match",
+    headline: `${vendor.qieName} hasn't published this account`,
+    detail: decoy
+      ? `It ends in the same four digits as ${decoy.display}, but it's a different account. Copying the last digits makes a different account look right at a glance. Pay only ${decoy.display}.`
+      : published.length
+        ? `${vendor.qieName}'s published bank accounts are: ${published.map((a) => a.display).join(", ")}.`
+        : `${vendor.qieName} hasn't published any bank accounts on TrueVendor. Ask them to add this one to their profile, or pay with buyer protection.`,
+    vendor,
+    listedBy,
   });
 }
 
@@ -378,6 +522,7 @@ export function confirmPayee(
       vendor,
     });
   }
+  if (payeeId.kind === "bankAccount") return confirmBankAccount(ctx, vendor, payeeId);
 
   const payeeVerdict = checkIdentifier(payeeId, snapshot, options);
   if (payeeVerdict.status === "match" && payeeVerdict.vendor?.address === vendor.address) {
@@ -424,6 +569,8 @@ function describeIdentifier(identifier: Identifier): string {
       return `${PAYOUT_CHAIN_LABEL[identifier.chain]} address ${shortenAddress(identifier.address)}`;
     case "phone":
       return "this WhatsApp number";
+    case "bankAccount":
+      return maskBankAccount(identifier.nuban, identifier.bank);
     case "handle":
       return handleLabel(identifier.platform, identifier.handle);
     case "qieName":

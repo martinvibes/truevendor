@@ -27,3 +27,22 @@ export function createPhoneCommitter(pepper: string): (e164: string) => Hex {
     return bytesToHex(hmac(sha256, key, stringToBytes(PHONE_TAG + e164)));
   };
 }
+
+const NUBAN_TAG = "truevendor:nuban:v1:";
+
+/**
+ * Creates the keyed commitment a seller publishes in place of a bank account number (NUBAN).
+ *
+ * Same reasoning as phone numbers: 10 digits are brute-forceable, so only the server, holding
+ * the pepper, can turn an account number into the subject stored on-chain.
+ */
+export function createBankAccountCommitter(pepper: string): (nuban: string) => Hex {
+  const key = stringToBytes(pepper);
+  if (key.length < MIN_PEPPER_BYTES) {
+    throw new Error(`PHONE_PEPPER must be at least ${MIN_PEPPER_BYTES} bytes`);
+  }
+  return (nuban: string) => {
+    if (!/^\d{10}$/.test(nuban)) throw new Error("Expected a 10-digit account number");
+    return bytesToHex(hmac(sha256, key, stringToBytes(NUBAN_TAG + nuban)));
+  };
+}

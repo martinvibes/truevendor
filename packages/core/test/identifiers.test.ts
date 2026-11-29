@@ -33,7 +33,6 @@ describe("parseIdentifier", () => {
     ["", "Nothing to check"],
     ["instagram.com/p/C0d3xyz", "post, not a profile"],
     ["instagram.com/reel/abc", "post, not a profile"],
-    ["0123456789", "Bank account numbers"],
     ["hello world!", "Paste a username"],
     ["x".repeat(201), "too long"],
     ["0x3C44ffff99999999999999999999999999993BC", "39 characters after 0x instead of 40"],
@@ -43,6 +42,30 @@ describe("parseIdentifier", () => {
     const result = parseIdentifier(input);
     expect(result.kind).toBe("unknown");
     expect(result.kind === "unknown" && result.reason).toContain(reason);
+  });
+
+  it.each([
+    ["0123456789", { nuban: "0123456789", bank: null }],
+    ["012 345 6789", { nuban: "0123456789", bank: null }],
+    ["0123456789 GTBank", { nuban: "0123456789", bank: "gtbank" }],
+    ["Zenith Bank: 012-345-6789", { nuban: "0123456789", bank: "zenith" }],
+    ["GTB 0123456789 Ada Okafor", { nuban: "0123456789", bank: "gtbank" }],
+    ["Acct no: 0123456789 (Kuda MFB)", { nuban: "0123456789", bank: "kuda" }],
+    ["8031234567 Opay", { nuban: "8031234567", bank: "opay" }],
+    ["0123456789 Some Unknown Bank", { nuban: "0123456789", bank: null }],
+  ])("reads %j as a bank account", (input, expected) => {
+    expect(parseIdentifier(input)).toMatchObject({ kind: "bankAccount", ...expected });
+  });
+
+  it.each([
+    ["08031234567", "phone"],
+    ["+234 803 123 4567", "phone"],
+    ["ada0123456789", "handle"],
+    ["@0123456789", "unknown"],
+    ["01234567890123", "unknown"],
+    ["0123456789 0123456789", "unknown"],
+  ])("doesn't read %j as a bank account", (input, kind) => {
+    expect(parseIdentifier(input).kind).toBe(kind);
   });
 
   it("rejects usernames that break the platform's rules", () => {
@@ -160,5 +183,9 @@ describe("shareableQuery", () => {
 
   it.each(["+234 803 123 4567", "wa.me/2348031234567", "???"])("never puts %s in a link", (input) => {
     expect(shareableQuery(parseIdentifier(input))).toBeNull();
+  });
+
+  it("never puts a bank account in a link", () => {
+    expect(shareableQuery(parseIdentifier("0123456789 GTBank"))).toBeNull();
   });
 });

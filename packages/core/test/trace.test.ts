@@ -2,9 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { payeeStep, traceOf } from "../src/trace";
 import { checkIdentifier, confirmPayee } from "../src/verdict";
-import { ADA_PHONE, ADA_TRON, ADA_WALLET, commitPhone, snapshot } from "./fixtures";
+import {
+  ADA_GTBANK,
+  ADA_PHONE,
+  ADA_TRON,
+  ADA_WALLET,
+  KEMI_ZENITH,
+  SHARED_ACCOUNT,
+  commitBankAccount,
+  commitPhone,
+  snapshot,
+} from "./fixtures";
 
-const options = { phoneCommitment: commitPhone };
+const options = { phoneCommitment: commitPhone, bankAccountCommitment: commitBankAccount };
 const trace = (input: string) => traceOf(checkIdentifier(input, snapshot, options), snapshot);
 const texts = (input: string) => trace(input).map((s) => s.text);
 
@@ -77,13 +87,38 @@ describe("traceOf", () => {
     expect(steps[2]).toMatchObject({ result: "pass" });
   });
 
+  it("says bank accounts are matched privately and self-published", () => {
+    const steps = trace(ADA_GTBANK);
+    expect(steps[0]?.text).toBe("Read a bank account number. It is matched privately and never stored");
+    expect(steps[1]?.text).toContain("5 bank accounts sellers published on TrueVendor at block");
+    expect(steps[2]).toMatchObject({ result: "pass" });
+    expect(steps[2]?.text).toContain("adafashion.qie published it on their profile");
+    expect(texts(`${ADA_GTBANK} GTBank`)[0]).toBe(
+      "Read a GTBank account number. It is matched privately and never stored",
+    );
+  });
+
+  it("warns when several sellers published the same account", () => {
+    expect(trace(SHARED_ACCOUNT)[2]).toEqual({
+      step: "compare",
+      result: "warn",
+      text: "2 sellers published it (adafashion.qie, kemikitchen.qie), so it doesn't identify one",
+    });
+  });
+
+  it("says plainly when nobody published an account", () => {
+    expect(texts("1112223334")).toHaveLength(3);
+    expect(texts("1112223334")[2]).toBe("No verified seller has published this account");
+  });
+
   it("stops at the first step when the input can't be read", () => {
     const steps = trace("???");
     expect(steps).toEqual([{ step: "read", result: "fail", text: "We couldn't read that" }]);
   });
 
   it("never says scam", () => {
-    for (const input of ["instagram.com/ada_fashion", "@ada.fashion", "instagram.com/somebody_else", ADA_TRON]) {
+    const inputs = ["instagram.com/ada_fashion", "@ada.fashion", "instagram.com/somebody_else", ADA_TRON, ADA_GTBANK];
+    for (const input of [...inputs, SHARED_ACCOUNT, "1112223334"]) {
       for (const text of texts(input)) expect(text.toLowerCase()).not.toContain("scam");
     }
   });
@@ -112,6 +147,33 @@ describe("payeeStep", () => {
       result: "fail",
       text: "The payment details aren't on adafashion.qie's QIE ID",
     });
+  });
+
+  it("passes the seller's own bank account, saying who added it", () => {
+    expect(step("@ada.fashion", ADA_GTBANK)).toEqual({
+      step: "payee",
+      result: "pass",
+      text: "The bank account is on adafashion.qie's TrueVendor profile. adafashion.qie added it themselves",
+    });
+  });
+
+  it("fails a bank account on another seller's profile", () => {
+    expect(step("@ada.fashion", KEMI_ZENITH)).toMatchObject({
+      result: "fail",
+      text: "The bank account is on kemikitchen.qie's profile, not adafashion.qie's",
+    });
+  });
+
+  it("fails the seller's number at another bank", () => {
+    expect(step("@ada.fashion", `${ADA_GTBANK} UBA`).text).toBe(
+      "adafashion.qie published this number at a different bank",
+    );
+  });
+
+  it("fails a bank account the seller never published", () => {
+    expect(step("@ada.fashion", "1112223334").text).toBe(
+      "The bank account isn't on adafashion.qie's TrueVendor profile",
+    );
   });
 
   it("skips the payment details when the seller isn't verified", () => {

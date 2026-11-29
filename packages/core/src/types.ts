@@ -1,6 +1,7 @@
 import type { Address, Hex } from "viem";
 
 import type { PayoutChain } from "./addresses";
+import type { BankId } from "./bank";
 import type { Platform } from "./platforms";
 
 /** A sales channel bound to a vendor, as read from the registry. */
@@ -28,6 +29,20 @@ export interface PayoutAddress {
   source: "qie-id";
 }
 
+/**
+ * A bank account the seller published for payments, read from the registry. Sellers add these
+ * themselves (no attester checks them); only a keyed commitment of the number is on-chain.
+ */
+export interface PayeeAccountView {
+  subject: Hex;
+  /** The masked label the seller published, e.g. "GTBank ····6789". */
+  display: string;
+  addedAt: number;
+  /** Parsed from `display`; null when it doesn't name a bank we know. */
+  bank: BankId | null;
+  last4: string | null;
+}
+
 export interface TrackRecord {
   trades: number;
   distinctBuyers: number;
@@ -46,6 +61,8 @@ export interface VendorProfile {
   registeredAt: number;
   bindings: BindingView[];
   payouts: PayoutAddress[];
+  /** Self-published bank accounts. Always set by the reader; optional for older snapshots. */
+  payeeAccounts?: PayeeAccountView[];
   record: TrackRecord;
 }
 

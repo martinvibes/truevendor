@@ -8,6 +8,7 @@
 export * from "./abi/generated";
 export * from "./abi/qieId";
 export * from "./addresses";
+export * from "./bank";
 export * from "./chain";
 export * from "./contracts";
 export * from "./escrow";

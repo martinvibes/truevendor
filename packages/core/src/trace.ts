@@ -1,4 +1,5 @@
 import { PAYOUT_CHAIN_LABEL, shortenAddress } from "./addresses";
+import { bankName } from "./bank";
 import { formatDate, plural } from "./format";
 import { candidatePlatforms, type Identifier } from "./identifiers";
 import { PLATFORM_INFO, type Platform } from "./platforms";
@@ -39,6 +40,10 @@ function readStep(identifier: Identifier): TraceStep {
     }
     case "phone":
       return { step: "read", result: "info", text: "Read a WhatsApp number. It is matched privately and never stored" };
+    case "bankAccount": {
+      const what = identifier.bank ? `${bankName(identifier.bank)} account number` : "bank account number";
+      return { step: "read", result: "info", text: `Read a ${what}. It is matched privately and never stored` };
+    }
     case "address":
       return { step: "read", result: "info", text: `Read a ${PAYOUT_CHAIN_LABEL[identifier.chain]} address` };
     case "qieName":
@@ -59,6 +64,16 @@ function searchStep(identifier: Identifier, snapshot: RegistrySnapshot): TraceSt
     case "phone": {
       const n = liveBindings(snapshot, ["whatsapp"]).length;
       return { step: "search", result: "info", text: `Compared it with ${plural(n, "verified WhatsApp number")} at ${at}` };
+    }
+    case "bankAccount": {
+      const n = snapshot.vendors
+        .filter((v) => v.nameCurrent)
+        .reduce((sum, v) => sum + (v.payeeAccounts?.length ?? 0), 0);
+      return {
+        step: "search",
+        result: "info",
+        text: `Compared it with ${plural(n, "bank account")} sellers published on TrueVendor at ${at}`,
+      };
     }
     case "address": {
       const n = snapshot.vendors.filter((v) => v.nameCurrent).length;
@@ -95,6 +110,12 @@ function compareStep(verdict: Verdict): TraceStep {
         return { step: "compare", result: "pass", text: `Published in ${vendor.qieName}'s QIE ID records` };
       case "wallet":
         return { step: "compare", result: "pass", text: `It's the wallet ${vendor.qieName} registered with` };
+      case "bankAccount":
+        return {
+          step: "compare",
+          result: "pass",
+          text: `${vendor.qieName} published it on their profile on ${formatDate(via.account.addedAt)}. Sellers add their own accounts, so check the account name when you pay`,
+        };
       default:
         return { step: "compare", result: "pass", text: `${vendor.qieName} still resolves to the wallet that registered` };
     }
@@ -122,6 +143,20 @@ function compareStep(verdict: Verdict): TraceStep {
 
   if (identifier.kind === "address") {
     return { step: "compare", result: "info", text: "No verified seller has published this address" };
+  }
+  if (identifier.kind === "bankAccount") {
+    const listedBy = verdict.listedBy ?? [];
+    if (listedBy.length > 1) {
+      return {
+        step: "compare",
+        result: "warn",
+        text: `${plural(listedBy.length, "seller")} published it (${listedBy.map((v) => v.qieName).join(", ")}), so it doesn't identify one`,
+      };
+    }
+    if (listedBy[0]) {
+      return { step: "compare", result: "warn", text: `${listedBy[0].qieName} published this number at a different bank` };
+    }
+    return { step: "compare", result: "info", text: "No verified seller has published this account" };
   }
   return { step: "compare", result: "info", text: "No exact match, and it doesn't imitate a verified seller" };
 }
@@ -168,6 +203,23 @@ export function payeeStep(seller: Verdict, final: Verdict): TraceStep {
   }
   const name = seller.vendor.qieName;
   if (final.status === "invalid") return { step: "payee", result: "fail", text: final.headline };
+  if (final.identifier.kind === "bankAccount") {
+    if (final.status === "match") {
+      return {
+        step: "payee",
+        result: "pass",
+        text: `The bank account is on ${name}'s TrueVendor profile. ${name} added it themselves`,
+      };
+    }
+    const listedBy = final.listedBy ?? [];
+    const elsewhere = listedBy.find((v) => v.address !== seller.vendor!.address);
+    const text = listedBy.some((v) => v.address === seller.vendor!.address)
+      ? `${name} published this number at a different bank`
+      : elsewhere
+        ? `The bank account is on ${elsewhere.qieName}'s profile, not ${name}'s`
+        : `The bank account isn't on ${name}'s TrueVendor profile`;
+    return { step: "payee", result: "fail", text };
+  }
   if (final.status === "match") {
     return { step: "payee", result: "pass", text: `The payment details are on ${name}'s QIE ID` };
   }

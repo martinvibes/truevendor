@@ -1,4 +1,5 @@
 import { detectAddress, type PayoutChain } from "./addresses";
+import { parseBankAccount, type BankId } from "./bank";
 import { normalizePhone } from "./phone";
 import {
   isValidHandle,
@@ -16,6 +17,8 @@ export type Identifier =
   | { kind: "phone"; e164: string; raw: string }
   | { kind: "address"; chain: PayoutChain; address: string; raw: string }
   | { kind: "qieName"; name: string; raw: string }
+  /** A Nigerian bank account (NUBAN), with the bank when the input named one. */
+  | { kind: "bankAccount"; nuban: string; bank: BankId | null; raw: string }
   | { kind: "unknown"; raw: string; reason: string };
 
 const QIE_NAME = /^[a-z0-9-]+\.qie$/;
@@ -50,8 +53,8 @@ const PREFIX_ALIASES: Readonly<Record<string, HandlePlatform>> = {
 };
 
 /**
- * Classifies a pasted identifier: a profile link, a handle, a phone number, a QIE ID or a
- * payout address on QIE/EVM, TRON, Bitcoin or Solana.
+ * Classifies a pasted identifier: a profile link, a handle, a phone number, a bank account
+ * number, a QIE ID or a payout address on QIE/EVM, TRON, Bitcoin or Solana.
  */
 export function parseIdentifier(input: string): Identifier {
   const raw = input.trim();
@@ -98,14 +101,8 @@ export function parseIdentifier(input: string): Identifier {
   const phone = normalizePhone(raw);
   if (phone) return { kind: "phone", e164: phone, raw };
 
-  if (/^\d{10}$/.test(raw.replace(/\s/g, ""))) {
-    return {
-      kind: "unknown",
-      raw,
-      reason:
-        "Bank account numbers can't be confirmed here yet. Ask the seller for their TrueVendor profile, then check that instead.",
-    };
-  }
+  const account = parseBankAccount(raw);
+  if (account) return { kind: "bankAccount", nuban: account.nuban, bank: account.bank, raw };
 
   const handle = normalizeHandle(raw);
   if (/^[a-z0-9._]{1,32}$/.test(handle) && /[a-z]/.test(handle)) {
@@ -115,7 +112,7 @@ export function parseIdentifier(input: string): Identifier {
   return {
     kind: "unknown",
     raw,
-    reason: "Paste a username, profile link, phone number, .qie name or wallet address.",
+    reason: "Paste a username, profile link, phone number, bank account number, .qie name or wallet address.",
   };
 }
 
@@ -146,7 +143,7 @@ export function candidatePlatforms(handle: string): HandlePlatform[] {
 /**
  * A short, readable form of an identifier that parses back to the same thing, for shareable
  * check links (`instagram.com/ada.fashion`, `@ada.fashion`, `ada.qie`, an address). Phone
- * numbers and unreadable input return `null`: they must never end up in a URL.
+ * numbers, bank accounts and unreadable input return `null`: they must never end up in a URL.
  */
 export function shareableQuery(identifier: Identifier): string | null {
   switch (identifier.kind) {
@@ -159,6 +156,7 @@ export function shareableQuery(identifier: Identifier): string | null {
     case "qieName":
       return identifier.name;
     case "phone":
+    case "bankAccount":
     case "unknown":
       return null;
   }

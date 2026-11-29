@@ -1,6 +1,7 @@
 import type { Address, Hex, PublicClient } from "viem";
 
 import { tradeLogAbi, trueVendorRegistryAbi } from "./abi/generated";
+import { parseBankDisplay } from "./bank";
 import type { TrueVendorDeployment } from "./contracts";
 import { platformFromIndex } from "./platforms";
 import { QieIdClient } from "./qieId";
@@ -10,6 +11,7 @@ import {
   REQUEST_STATUSES,
   type BindingRequestView,
   type BindingView,
+  type PayeeAccountView,
   type RegistrySnapshot,
   type TrackRecord,
   type TradeView,
@@ -154,10 +156,11 @@ export class TrueVendorReader {
     address: Address,
     labels: Map<Address, Promise<string>>,
   ): Promise<VendorProfile | null> {
-    const [vendor, keys, stats] = await Promise.all([
+    const [vendor, keys, stats, payeeAccounts] = await Promise.all([
       this.client.readContract({ ...this.registry, functionName: "getVendor", args: [address] }),
       this.client.readContract({ ...this.registry, functionName: "bindingKeysOf", args: [address] }),
       this.client.readContract({ ...this.tradeLog, functionName: "statsOf", args: [address] }),
+      this.loadPayeeAccounts(address),
     ]);
     if (vendor.registeredAt === 0n) return null;
 
@@ -178,8 +181,32 @@ export class TrueVendorReader {
       bindings: bindings.filter((b) => b.vendor.toLowerCase() === address.toLowerCase()),
       // Payout addresses are only trustworthy while the name still points at the vendor.
       payouts: nameCurrent ? payouts : [],
+      payeeAccounts,
       record: toTrackRecord(stats),
     };
+  }
+
+  /**
+   * The bank accounts a vendor published. A registry deployed before they existed has none, and
+   * that must never break the rest of the snapshot.
+   */
+  async loadPayeeAccounts(address: Address): Promise<PayeeAccountView[]> {
+    try {
+      const accounts = await this.client.readContract({
+        ...this.registry,
+        functionName: "payeeAccountsOf",
+        args: [address],
+      });
+      return accounts.map((a) => ({
+        subject: a.subject,
+        display: a.display,
+        addedAt: Number(a.addedAt),
+        ...parseBankDisplay(a.display),
+      }));
+    } catch (error) {
+      if (isMissingFunction(error)) return [];
+      throw error;
+    }
   }
 
   private async loadBinding(
@@ -208,6 +235,18 @@ export class TrueVendorReader {
       active: !b.revoked && expiresAt > now,
     };
   }
+}
+
+/**
+ * The call reverted or returned nothing: on a registry deployed before payee accounts, the
+ * function doesn't exist. Transport failures are not this and still throw.
+ */
+function isMissingFunction(error: unknown): boolean {
+  // Match by name, not instanceof: the web app and core can each load their own copy of viem.
+  for (let e: unknown = error; e instanceof Error; e = e.cause) {
+    if (e.name === "ContractFunctionRevertedError" || e.name === "ContractFunctionZeroDataError") return true;
+  }
+  return false;
 }
 
 function toTrackRecord(stats: {
