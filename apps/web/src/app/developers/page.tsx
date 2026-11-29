@@ -1,6 +1,7 @@
 import { explorerAddressUrl, type VerdictStatus } from "@truevendor/core";
 import type { Metadata } from "next";
 
+import { QieLogo } from "@/components/QieLogo";
 import type { ApiVerdict } from "@/lib/api";
 import { deployment, SOURCE_URL } from "@/lib/config";
 import { examplesFrom } from "@/lib/examples";
@@ -50,153 +51,317 @@ const ERRORS = [
   ["503", "not_configured", "This deployment has no registry configured."],
 ] as const;
 
-async function liveExample(origin: string): Promise<{ q: string; verdict: ApiVerdict } | null> {
+const TOC = [
+  ["check", "Check a seller"],
+  ["confirm", "Confirm a payee"],
+  ["verdicts", "Verdicts"],
+  ["errors", "Errors"],
+  ["receipts", "Record a delivery"],
+  ["phone", "WhatsApp subject"],
+  ["relay", "Gas sponsorship"],
+  ["chain", "Read the chain"],
+] as const;
+
+interface Live {
+  get: { q: string; verdict: ApiVerdict } | null;
+  post: { q: string; payee: string; verdict: ApiVerdict } | null;
+}
+
+/** Real answers from the live registry, so the docs can't drift from the API. */
+async function liveExamples(origin: string): Promise<Live> {
   try {
     const snapshot = await getSnapshot();
-    const example = examplesFrom(snapshot)[1];
-    if (!example) return null;
-    return { q: example.q, verdict: await runCheck(example.q, undefined, origin) };
+    const copycat = examplesFrom(snapshot)[1];
+    const vendor = snapshot.vendors.find((v) => v.nameCurrent && v.payouts.length > 0);
+    const payout = vendor?.payouts.find((p) => p.chain === "tron") ?? vendor?.payouts[0];
+    const [get, post] = await Promise.all([
+      copycat ? runCheck(copycat.q, undefined, origin).then((verdict) => ({ q: copycat.q, verdict })) : null,
+      vendor && payout
+        ? runCheck(vendor.qieName, payout.address, origin).then((verdict) => ({
+            q: vendor.qieName,
+            payee: payout.address,
+            verdict,
+          }))
+        : null,
+    ]);
+    return { get, post };
   } catch {
-    return null;
+    return { get: null, post: null };
   }
+}
+
+/** The fields a client reads first; the rest of the shape is the same as the GET response. */
+function trimmed(verdict: ApiVerdict) {
+  return {
+    status: verdict.status,
+    headline: verdict.headline,
+    detail: verdict.detail,
+    input: verdict.input,
+    matchedBy: verdict.matchedBy,
+    vendor: verdict.vendor && { qieName: verdict.vendor.qieName, profileUrl: verdict.vendor.profileUrl },
+    blockNumber: verdict.blockNumber,
+  };
 }
 
 export default async function DevelopersPage() {
   const origin = await requestOrigin();
-  const example = await liveExample(origin);
-  const q = example?.q ?? "@ada_fashion";
+  const live = await liveExamples(origin);
   const endpoint = `${origin}/api/v1/check`;
+  const q = live.get?.q ?? "@ada_fashion";
 
   return (
-    <article className="space-y-12 pt-10 sm:pt-16">
-      <header className="space-y-4">
-        <h1 className="wide text-4xl leading-[0.95] font-extrabold text-ink-strong sm:text-5xl">Check sellers from your app.</h1>
-        <p className="measure text-lg">
-          One endpoint answers the question a buyer asks before paying: is this really the seller, and are these their
-          payment details? Free, no API key, CORS enabled, answered live from QIE Mainnet.
-        </p>
-      </header>
-
-      <section className="space-y-4" aria-labelledby="request">
-        <h2 id="request" className="wide text-xl font-bold text-ink-strong">
-          Request
-        </h2>
-        <p className="measure">
-          <code className="font-mono text-ink-strong">q</code> is what the buyer was given: an Instagram, TikTok, X,
-          Facebook or Telegram link or handle, a WhatsApp number or wa.me link, a wallet address, or a QIE ID. Add{" "}
-          <code className="font-mono text-ink-strong">payee</code> with the payment details the seller sent to confirm
-          they belong to that seller.
-        </p>
-        <Code>{`curl "${endpoint}?q=${encodeURIComponent(q)}"`}</Code>
-        <p className="measure">Send phone numbers with POST so they stay out of URLs and logs:</p>
-        <Code>{`curl -X POST ${endpoint} \\
-  -H "Content-Type: application/json" \\
-  -d '{"q": "0803 123 4567", "payee": "TUNGxJisrxezhZaHcJCQn4mmnaE6vZnQ6g"}'`}</Code>
-      </section>
-
-      <section className="space-y-4" aria-labelledby="statuses">
-        <h2 id="statuses" className="wide text-xl font-bold text-ink-strong">
-          Verdicts
-        </h2>
-        <dl className="divide-y divide-rule border-y border-rule">
-          {STATUSES.map((s) => (
-            <div key={s.status} className="grid gap-1 py-4 sm:grid-cols-[9rem_1fr] sm:gap-4">
-              <dt className="font-mono font-semibold text-ink-strong">{s.status}</dt>
-              <dd className="space-y-1">
-                <p>{s.meaning}</p>
-                <p className="text-sm text-thread">{s.tell}</p>
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="measure text-sm text-thread">
-          Show <code className="font-mono">headline</code> and <code className="font-mono">detail</code> as they are:
-          they&apos;re written for buyers. TrueVendor never calls anyone a scammer. A verdict says who controls an
-          account, not whether a person is honest.
-        </p>
-      </section>
-
-      <section className="space-y-4" aria-labelledby="response">
-        <h2 id="response" className="wide text-xl font-bold text-ink-strong">
-          Response
-        </h2>
-        {example ? (
-          <>
-            <p className="measure">
-              A live answer for <code className="font-mono text-ink-strong">{example.q}</code>, read from block{" "}
-              {example.verdict.blockNumber}:
-            </p>
-            <Code>{JSON.stringify(example.verdict, null, 2)}</Code>
-          </>
-        ) : (
-          <p className="measure">A live example appears here once a seller is verified.</p>
-        )}
-        <p className="measure text-sm text-thread">
-          Times are Unix seconds. The full type is{" "}
-          <a className="underline underline-offset-4" href={`${SOURCE_URL}/blob/main/apps/web/src/lib/api.ts`}>
-            ApiVerdict
-          </a>
-          ; fields are only ever added within v1.
-        </p>
-      </section>
-
-      <section className="space-y-4" aria-labelledby="errors">
-        <h2 id="errors" className="wide text-xl font-bold text-ink-strong">
-          Errors
-        </h2>
-        <p className="measure">
-          Errors return <code className="font-mono">{`{"error": {"code", "message"}}`}</code>.
-        </p>
-        <dl className="divide-y divide-rule border-y border-rule">
-          {ERRORS.map(([status, code, meaning]) => (
-            <div key={code} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr] sm:gap-4">
-              <dt className="font-mono text-ink-strong">
-                {status} {code}
-              </dt>
-              <dd>{meaning}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {deployment && (
-        <section className="space-y-4" aria-labelledby="onchain">
-          <h2 id="onchain" className="wide text-xl font-bold text-ink-strong">
-            Read the chain directly
-          </h2>
-          <p className="measure">
-            The API is a convenience. Everything it says can be checked against the contracts on QIE Mainnet (chain
-            1990): <code className="font-mono">lookup(platform, keccak256(handle))</code> returns the seller bound to a
-            page and whether the binding is active.
-          </p>
-          <dl className="divide-y divide-rule border-y border-rule text-sm">
-            {(
-              [
-                ["Registry", deployment.registry],
-                ["Trade log", deployment.tradeLog],
-                ["QIE ID adapter", deployment.qieIdAdapter],
-                ["Forwarder", deployment.forwarder],
-              ] as const
-            ).map(([label, address]) => (
-              <div key={label} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr] sm:gap-4">
-                <dt className="text-thread">{label}</dt>
-                <dd>
-                  <a href={explorerAddressUrl(address)} className="font-mono break-all underline underline-offset-4">
-                    {address}
-                  </a>
-                </dd>
-              </div>
+    <div className="wrap py-10 sm:py-14">
+      <div className="grid gap-10 lg:grid-cols-[200px_minmax(0,760px)] lg:gap-16">
+        <nav aria-label="On this page" className="hidden lg:block">
+          <ul className="sticky top-24 space-y-1 border-l border-line text-sm">
+            {TOC.map(([id, label]) => (
+              <li key={id}>
+                <a href={`#${id}`} className="-ml-px block border-l border-transparent py-1 pl-4 text-ink-soft hover:border-gold-3 hover:text-ink">
+                  {label}
+                </a>
+              </li>
             ))}
-          </dl>
-        </section>
-      )}
-    </article>
+          </ul>
+        </nav>
+
+        <article className="docs min-w-0">
+          <header>
+            <p className="label inline-flex items-center gap-2">
+              <QieLogo name="qie" size={16} />
+              API v1 · QIE Mainnet
+            </p>
+            <h1 className="display pressed mt-3 text-[clamp(2rem,5vw,3rem)] leading-[1.04]">Check sellers from your app.</h1>
+            <p className="lead">
+              One endpoint answers what a buyer asks before paying: is this really the seller, and are these their
+              payment details? Free, no API key, CORS on.
+            </p>
+          </header>
+
+          <section id="check" aria-labelledby="check-title">
+            <h2 id="check-title">Check a seller</h2>
+            <Endpoint method="GET" path="/api/v1/check" />
+            <p>
+              <code className="inline">q</code> is what the buyer was given: an Instagram, TikTok, X, Facebook or Telegram
+              link or handle, a wa.me link, a wallet address or a QIE ID.
+            </p>
+            <Code>{`curl "${endpoint}?q=${encodeURIComponent(q)}"`}</Code>
+            {live.get ? (
+              <>
+                <h3>
+                  Response <span className="font-normal text-ink-mute">· live, block {live.get.verdict.blockNumber}</span>
+                </h3>
+                <Code>{JSON.stringify(live.get.verdict, null, 2)}</Code>
+              </>
+            ) : (
+              <p>A live example appears here once a seller is verified.</p>
+            )}
+            <p>
+              Times are Unix seconds. The full type is{" "}
+              <a href={`${SOURCE_URL}/blob/main/apps/web/src/lib/api.ts`}>ApiVerdict</a>; fields are only ever added
+              within v1.
+            </p>
+          </section>
+
+          <section id="confirm" aria-labelledby="confirm-title">
+            <h2 id="confirm-title">Confirm a payee</h2>
+            <Endpoint method="POST" path="/api/v1/check" />
+            <p>
+              Add <code className="inline">payee</code>: the account the seller asked to be paid to. Use POST for phone
+              numbers, so they stay out of URLs and logs.
+            </p>
+            <Code>{`curl -X POST ${endpoint} \\
+  -H "Content-Type: application/json" \\
+  -d '${JSON.stringify({ q: live.post?.q ?? "ada.qie", payee: live.post?.payee ?? "TUNGxJisrxezhZaHcJCQn4mmnaE6vZnQ6g" })}'`}</Code>
+            {live.post && (
+              <>
+                <h3>
+                  Response <span className="font-normal text-ink-mute">· live, trimmed</span>
+                </h3>
+                <Code>{JSON.stringify(trimmed(live.post.verdict), null, 2)}</Code>
+              </>
+            )}
+          </section>
+
+          <section id="verdicts" aria-labelledby="verdicts-title">
+            <h2 id="verdicts-title">Verdicts</h2>
+            <div className="-mx-1 overflow-x-auto">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">status</th>
+                    <th scope="col">Means</th>
+                    <th scope="col" className="hidden sm:table-cell">
+                      Tell the buyer
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {STATUSES.map((s) => (
+                    <tr key={s.status}>
+                      <td className="align-top">
+                        <code className="inline whitespace-nowrap">{s.status}</code>
+                      </td>
+                      <td className="align-top text-ink-soft">
+                        {s.meaning}
+                        <span className="mt-1 block text-ink-mute sm:hidden">{s.tell}</span>
+                      </td>
+                      <td className="hidden align-top text-ink-soft sm:table-cell">{s.tell}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Show <code className="inline">headline</code> and <code className="inline">detail</code> as they are:
+              they&apos;re written for buyers. A verdict says who controls an account, not whether a person is honest.
+            </p>
+          </section>
+
+          <section id="errors" aria-labelledby="errors-title">
+            <h2 id="errors-title">Errors</h2>
+            <p>
+              Every error is <code className="inline">{`{"error": {"code", "message"}}`}</code>.
+            </p>
+            <ErrorTable rows={ERRORS} />
+          </section>
+
+          <section id="receipts" aria-labelledby="receipts-title">
+            <h2 id="receipts-title">Record a delivery</h2>
+            <Endpoint method="POST" path="/api/receipts" />
+            <p>
+              Records a receipt the seller signed and the buyer co-signed, and pays the gas.{" "}
+              <code className="inline">payload</code> is the part of the <code className="inline">/r/…</code> link after{" "}
+              <code className="inline">/r/</code>. 10 requests, then 5 a minute.
+            </p>
+            <Code>{`curl -X POST ${origin}/api/receipts \\
+  -H "Content-Type: application/json" \\
+  -d '{"payload": "<receipt link payload>", "buyerSignature": "0x…"}'`}</Code>
+            <Code>{`{ "hash": "0x…" }`}</Code>
+            <ErrorTable
+              rows={[
+                ["400", "invalid_receipt", "The link is malformed, expired, for another deployment or badly signed."],
+                ["400", "InvalidBuyerSignature", "Not signed by the buyer the receipt names."],
+                ["409", "OrderAlreadyRecorded", "This delivery is already on the record."],
+                ["503", "relay_disabled", "Gas sponsorship is off. Call record() on the trade log from the buyer's wallet."],
+              ]}
+            />
+          </section>
+
+          <section id="phone" aria-labelledby="phone-title">
+            <h2 id="phone-title">WhatsApp subject</h2>
+            <Endpoint method="POST" path="/api/phone" />
+            <p>
+              Turns a WhatsApp number into the private subject stored on-chain, plus a masked hint. Sellers use it to
+              request a WhatsApp binding; attesters use it to compare numbers. 10 requests, then 4 a minute.
+            </p>
+            <Code>{`curl -X POST ${origin}/api/phone \\
+  -H "Content-Type: application/json" \\
+  -d '{"phone": "<full number with country code>"}'`}</Code>
+            <Code>{`{ "subject": "0x…", "hint": "+234 *** *** 4567" }`}</Code>
+            <ErrorTable
+              rows={[
+                ["400", "invalid_phone", "Not a full phone number."],
+                ["503", "not_configured", "WhatsApp verification isn't enabled on this deployment."],
+              ]}
+            />
+          </section>
+
+          <section id="relay" aria-labelledby="relay-title">
+            <h2 id="relay-title">Gas sponsorship</h2>
+            <Endpoint method="POST" path="/api/relay" />
+            <p>
+              Submits a signed ERC-2771 request through the forwarder and pays its gas. Only these calls are sponsored:{" "}
+              <code className="inline">register</code>, <code className="inline">requestBinding</code>,{" "}
+              <code className="inline">cancelRequest</code>, <code className="inline">revokeBinding</code> on the
+              registry; <code className="inline">openDispute</code>, <code className="inline">withdrawDispute</code>,{" "}
+              <code className="inline">respond</code> on the trade log. Attester and owner actions never are.
+            </p>
+            <Code>{`curl -X POST ${origin}/api/relay \\
+  -H "Content-Type: application/json" \\
+  -d '{"from": "0x…", "to": "0x…", "gas": "300000", "deadline": 1767225600, "data": "0x…", "signature": "0x…"}'`}</Code>
+            <Code>{`{ "hash": "0x…" }`}</Code>
+            <ErrorTable
+              rows={[
+                ["400", "invalid_signature", "The forwarder didn't verify the signature."],
+                ["400", "bad_deadline", "The deadline has passed or is over an hour away."],
+                ["403", "call_not_allowed", "That call isn't sponsored."],
+                ["422", "<revert name>", "The call would revert; the message says why."],
+              ]}
+            />
+          </section>
+
+          {deployment && (
+            <section id="chain" aria-labelledby="chain-title">
+              <h2 id="chain-title">Read the chain</h2>
+              <p>
+                Everything the API says can be checked on QIE Mainnet (chain 1990).{" "}
+                <code className="inline">lookup(platform, keccak256(handle))</code> returns the seller bound to a page
+                and whether the binding is active.
+              </p>
+              <div className="-mx-1 overflow-x-auto">
+                <table className="table">
+                  <tbody>
+                    {(
+                      [
+                        ["Registry", deployment.registry],
+                        ["Trade log", deployment.tradeLog],
+                        ["QIE ID adapter", deployment.qieIdAdapter],
+                        ["Forwarder", deployment.forwarder],
+                      ] as const
+                    ).map(([label, address]) => (
+                      <tr key={label}>
+                        <td className="whitespace-nowrap text-ink-soft">{label}</td>
+                        <td>
+                          <a href={explorerAddressUrl(address)} className="addr">
+                            {address}
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </article>
+      </div>
+    </div>
+  );
+}
+
+function Endpoint({ method, path }: { method: "GET" | "POST"; path: string }) {
+  return (
+    <p className="flex items-center gap-2.5">
+      <span className={`chip font-mono ${method === "GET" ? "chip-ok" : "chip-wait"}`}>{method}</span>
+      <code className="font-mono text-ink">{path}</code>
+    </p>
+  );
+}
+
+function ErrorTable({ rows }: { rows: readonly (readonly [string, string, string])[] }) {
+  return (
+    <div className="-mx-1 overflow-x-auto">
+      <table className="table">
+        <tbody>
+          {rows.map(([status, code, meaning]) => (
+            <tr key={code}>
+              <td className="num w-12 align-top text-ink-soft">{status}</td>
+              <td className="align-top">
+                <code className="inline whitespace-nowrap">{code}</code>
+                <span className="mt-1.5 block text-ink-soft sm:hidden">{meaning}</span>
+              </td>
+              <td className="hidden align-top text-ink-soft sm:table-cell">{meaning}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 function Code({ children }: { children: string }) {
   return (
-    <pre className="-mx-4 overflow-x-auto bg-surface px-4 py-4 font-mono text-[0.8rem] leading-relaxed text-ink-strong sm:mx-0 sm:rounded-xl">
+    <pre className="code my-3">
       <code>{children}</code>
     </pre>
   );
