@@ -106,13 +106,30 @@ run("TrueVendor on a QIE Mainnet fork", () => {
     expect(receipt.status).toBe("success");
   }
 
-  async function approveLatestRequest() {
+  /** Asks for review, accepting a request an interrupted earlier run left waiting. */
+  async function requestReview(data: Hex) {
+    const result = await sponsored(seller, deployment.registry, data);
+    if (result.status === 422) expect(JSON.stringify(result.body)).toContain("RequestAlreadyPending");
+    else await mined(result.body.hash);
+  }
+
+  /** Approves the newest waiting request for `subject`. */
+  async function approvePendingRequest(subject: Hex) {
     const count = await client.readContract({ address: deployment.registry, abi: trueVendorRegistryAbi, functionName: "requestCount" });
+    const offset = count > 200n ? count - 200n : 0n;
+    const page = await client.readContract({
+      address: deployment.registry,
+      abi: trueVendorRegistryAbi,
+      functionName: "requestsPage",
+      args: [offset, count - offset],
+    });
+    const index = page.map((r) => r.status === 1 && r.subject === subject).lastIndexOf(true);
+    expect(index, "no waiting request for this subject").toBeGreaterThanOrEqual(0);
     const hash = await attesterWallet.writeContract({
       address: deployment.registry,
       abi: trueVendorRegistryAbi,
       functionName: "approveRequest",
-      args: [count - 1n, BigInt(Math.floor(Date.now() / 1000) + 180 * 86_400)],
+      args: [offset + BigInt(index), BigInt(Math.floor(Date.now() / 1000) + 180 * 86_400)],
     });
     await mined(hash);
   }
@@ -172,13 +189,13 @@ run("TrueVendor on a QIE Mainnet fork", () => {
       functionName: "requestBinding",
       args: [PLATFORM_INFO.instagram.index, handleSubject(HANDLE), HANDLE],
     });
-    await mined((await sponsored(seller, deployment.registry, data)).body.hash);
+    await requestReview(data);
 
     const duplicate = await sponsored(seller, deployment.registry, data);
     expect(duplicate.status).toBe(422);
     expect(JSON.stringify(duplicate.body)).toContain("already waiting for review");
 
-    await approveLatestRequest();
+    await approvePendingRequest(handleSubject(HANDLE));
 
     const verdict = await check(`https://instagram.com/${HANDLE}`);
     expect(verdict.status).toBe("match");
@@ -208,8 +225,8 @@ run("TrueVendor on a QIE Mainnet fork", () => {
       functionName: "requestBinding",
       args: [PLATFORM_INFO.whatsapp.index, body.subject, body.hint],
     });
-    await mined((await sponsored(seller, deployment.registry, data)).body.hash);
-    await approveLatestRequest();
+    await requestReview(data);
+    await approvePendingRequest(body.subject);
 
     const verdict = await check("+234 803 123 4567");
     expect(verdict.status).toBe("match");

@@ -6,16 +6,24 @@ interface Bucket {
 }
 
 /**
+ * Local development runs whole end-to-end suites from one address against a fork, where gas is free.
+ * Production builds always use the limits as written.
+ */
+const DEV_SCALE = process.env.NODE_ENV === "production" ? 1 : 10;
+
+/**
  * In-memory token bucket. Good enough for a single instance; behind multiple instances use
  * a shared store (e.g. Redis) — the interface stays the same.
  */
 export class RateLimiter {
   private readonly buckets = new Map<string, Bucket>();
+  private readonly capacity: number;
+  private readonly refillPerMinute: number;
 
-  constructor(
-    private readonly capacity: number,
-    private readonly refillPerMinute: number,
-  ) {}
+  constructor(capacity: number, refillPerMinute: number) {
+    this.capacity = capacity * DEV_SCALE;
+    this.refillPerMinute = refillPerMinute * DEV_SCALE;
+  }
 
   /** Consumes one token for `key`; returns seconds to wait if none are left. */
   take(key: string): { ok: true } | { ok: false; retryAfter: number } {
