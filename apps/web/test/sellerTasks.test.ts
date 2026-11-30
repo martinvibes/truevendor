@@ -1,7 +1,7 @@
 import { EMPTY_TRACK_RECORD, type BindingRequestView, type BindingView, type TradeView, type VendorProfile } from "@truevendor/core";
 import { describe, expect, it } from "vitest";
 
-import { sellerTasks, setupSteps } from "@/lib/sellerTasks";
+import { isClaimable, sellerTasks, setupSteps, type SellerEscrow } from "@/lib/sellerTasks";
 
 const NOW = 1_767_225_600;
 const DAY = 86_400;
@@ -74,6 +74,33 @@ const request = (
   ...overrides,
 });
 
+function escrow(status: SellerEscrow["status"], overrides: Partial<SellerEscrow> = {}): SellerEscrow {
+  const releaseAfter = overrides.releaseAfter ?? NOW + 13 * DAY;
+  return {
+    id: "0x01",
+    vendor: WALLET,
+    buyer: "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+    orderHash: "0x02",
+    amount: "25000000",
+    amountLabel: "QUSDC 25",
+    status,
+    statusLabel: "",
+    fundedAt: NOW - DAY,
+    releaseAfter,
+    deadline: NOW + 13 * DAY,
+    closedAt: 0,
+    refunded: "0",
+    qieSpent: "0",
+    reason: status === "disputed" ? "It never arrived" : "",
+    response: "",
+    resolution: "",
+    actions: { confirm: false, dispute: false, respond: false, refund: false, claim: false, resolve: false, confirmRecords: false },
+    checkedAt: NOW,
+    claimable: isClaimable({ status, releaseAfter }, NOW),
+    ...overrides,
+  };
+}
+
 const ids = (tasks: ReturnType<typeof sellerTasks>) => tasks.map((t) => t.id);
 
 describe("sellerTasks", () => {
@@ -128,6 +155,26 @@ describe("sellerTasks", () => {
     const live = binding("ada.fashion", { platform: "tiktok" });
     expect(sellerTasks(vendor({ bindings: [live] }), [rejected], [], NOW)).toEqual([]);
     expect(sellerTasks(vendor(), [request("rejected", { decidedAt: NOW - 30 * DAY })], [], NOW)).toEqual([]);
+  });
+
+  it("asks the seller to answer a frozen payment, then waits on the buyer or a reviewer", () => {
+    const frozen = escrow("disputed");
+    expect(sellerTasks(vendor(), [], [], NOW, [frozen])).toMatchObject([
+      { id: "escrow-reply", tone: "urgent", title: "A buyer froze a payment", action: "Reply", token: "qusdc" },
+    ]);
+    const answered = sellerTasks(vendor(), [], [], NOW, [{ ...frozen, response: "Refunding you now" }]);
+    expect(answered).toMatchObject([{ id: "escrow-frozen", tone: "waiting" }]);
+  });
+
+  it("offers to claim a held payment only once its release time has passed", () => {
+    expect(sellerTasks(vendor(), [], [], NOW, [escrow("funded")])).toEqual([]);
+    const due = escrow("funded", { releaseAfter: NOW - 60 });
+    expect(due.claimable).toBe(true);
+    expect(sellerTasks(vendor(), [], [], NOW, [due])).toMatchObject([
+      { id: "escrow-claim", tone: "todo", title: "Claim QUSDC 25", action: "Claim payment" },
+    ]);
+    expect(isClaimable({ status: "disputed", releaseAfter: NOW - 60 }, NOW)).toBe(false);
+    expect(sellerTasks(vendor(), [], [], NOW, [escrow("claimed", { releaseAfter: NOW - 60 })])).toEqual([]);
   });
 
   it("flags a QIE ID that moved, missing payout addresses and a first receipt", () => {

@@ -8,6 +8,8 @@ import {
   type VendorProfile,
 } from "@truevendor/core";
 
+import type { ApiEscrow } from "@/lib/api";
+
 /** Renewal reminders start this long before a page's verification ends. */
 export const RENEW_WINDOW_DAYS = 30;
 
@@ -31,6 +33,19 @@ export interface SellerTask {
   href: string;
   /** The platform the task is about, so its mark can sit beside the title. */
   platform?: Platform;
+  /** Set when the task is about a ProtectedPay payment, so the QUSDC mark can sit beside the title. */
+  token?: "qusdc";
+}
+
+/** A ProtectedPay escrow as the seller app reads it. */
+export interface SellerEscrow extends ApiEscrow {
+  /** Held past its release time, judged by the chain's clock, so `claim` would go through now. */
+  claimable: boolean;
+}
+
+/** Whether the contract accepts `claim` at `chainNow`, the latest block's timestamp. */
+export function isClaimable(escrow: Pick<ApiEscrow, "status" | "releaseAfter">, chainNow: number): boolean {
+  return escrow.status === "funded" && chainNow >= escrow.releaseAfter;
 }
 
 export type SetupStep = { id: "connect" | "claim" | "verify" | "share"; label: string; done: boolean };
@@ -48,13 +63,14 @@ const TONE_ORDER: Record<TaskTone, number> = { urgent: 0, todo: 1, waiting: 2 };
 
 /**
  * What the seller should do next, most urgent first. Everything here is read from the registry,
- * the trade log and the seller's QIE ID, so the list clears itself when the work is done.
+ * the trade log, ProtectedPay and the seller's QIE ID, so the list clears itself when the work is done.
  */
 export function sellerTasks(
   vendor: VendorProfile,
   requests: readonly BindingRequestView[],
   trades: readonly TradeView[],
   now: number,
+  escrows: readonly SellerEscrow[] = [],
 ): SellerTask[] {
   const tasks: SellerTask[] = [];
 
@@ -78,6 +94,33 @@ export function sellerTasks(
       detail: "A problem with a delivery. Your reply is public.",
       action: "Reply",
       href: "/sell/deliveries",
+    });
+  }
+
+  const frozen = escrows.filter((e) => e.status === "disputed");
+  const frozenUnanswered = frozen.filter((e) => !e.response).length;
+  if (frozenUnanswered > 0) {
+    tasks.push({
+      id: "escrow-reply",
+      tone: "urgent",
+      title: frozenUnanswered === 1 ? "A buyer froze a payment" : `Buyers froze ${frozenUnanswered} payments`,
+      detail: "Reply, or refund them in full.",
+      action: "Reply",
+      href: "/sell/deliveries",
+      token: "qusdc",
+    });
+  }
+
+  const claimable = escrows.filter((e) => e.claimable);
+  if (claimable.length > 0) {
+    tasks.push({
+      id: "escrow-claim",
+      tone: "todo",
+      title: claimable.length === 1 ? `Claim ${claimable[0]!.amountLabel}` : `Claim ${claimable.length} payments`,
+      detail: "The protection window has closed.",
+      action: "Claim payment",
+      href: "/sell/deliveries",
+      token: "qusdc",
     });
   }
 
@@ -164,6 +207,19 @@ export function sellerTasks(
       action: "View",
       href: "/sell/pages",
       platform: request.platform,
+    });
+  }
+
+  const frozenAnswered = frozen.length - frozenUnanswered;
+  if (frozenAnswered > 0) {
+    tasks.push({
+      id: "escrow-frozen",
+      tone: "waiting",
+      title: frozenAnswered === 1 ? "A payment is frozen" : `${frozenAnswered} payments are frozen`,
+      detail: "You replied. Waiting on the buyer or a reviewer.",
+      action: "View",
+      href: "/sell/deliveries",
+      token: "qusdc",
     });
   }
 

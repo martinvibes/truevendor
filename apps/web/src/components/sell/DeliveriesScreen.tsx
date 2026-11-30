@@ -1,25 +1,30 @@
 "use client";
 
 import { formatDate, shortenAddress, tradeLogAbi, type TradeView } from "@truevendor/core";
-import { LoaderCircle } from "lucide-react";
-import { useState } from "react";
 import { encodeFunctionData } from "viem";
 
-import { DisputeThread } from "@/components/DisputeThread";
 import { deployment } from "@/lib/config";
-import { ui } from "@/lib/ui";
-import { describeError, useSponsoredWrite } from "@/lib/useSponsoredWrite";
+import { useSponsoredWrite } from "@/lib/useSponsoredWrite";
 
 import { TradesUnavailable, useSentReceipts } from "./Activity";
 import { Amount } from "./Amount";
 import { ScreenHeader } from "./PageHandle";
+import { ProtectedPayments } from "./ProtectedPayments";
+import { ReplyForm, SellerDisputeThread } from "./ReplyForm";
 import { TRADES_SHOWN, useSeller } from "./SellerContext";
 
-const MAX_REPLY_LENGTH = 280;
-
-/** The seller's co-signed deliveries, open disputes first, with a public reply box for each. */
+/**
+ * Protected payments that need the seller first, then co-signed deliveries with open disputes on
+ * top, each with a public reply box.
+ */
 export function DeliveriesScreen() {
   const { address, profile, trades, tradesError, refresh } = useSeller();
+  const send = useSponsoredWrite();
+  const reply = async (tradeId: number, text: string) => {
+    if (!deployment) throw new Error("TrueVendor isn't set up on this network.");
+    const data = encodeFunctionData({ abi: tradeLogAbi, functionName: "respond", args: [BigInt(tradeId), text] });
+    return send(deployment.tradeLog, data);
+  };
   const { sent } = useSentReceipts(address);
   const described = new Map(sent.map((r) => [r.orderHash.toLowerCase(), r.description]));
   const disputes = trades?.filter((t) => t.dispute === "open") ?? [];
@@ -35,13 +40,15 @@ export function DeliveriesScreen() {
         </span>
       </ScreenHeader>
 
+      <ProtectedPayments />
+
       {tradesError ? (
         <TradesUnavailable />
       ) : trades === null ? (
         <div className="skeleton h-48" aria-label="Loading deliveries" />
       ) : trades.length === 0 ? (
         <p className="panel px-4 py-5 text-sm text-ink-soft">
-          None yet. When a buyer co-signs your receipt, the delivery shows here.
+          No co-signed deliveries yet. When a buyer confirms one, it shows here.
         </p>
       ) : (
         <>
@@ -54,8 +61,14 @@ export function DeliveriesScreen() {
                 {disputes.map((trade) => (
                   <li key={trade.id} className="panel-strong space-y-4 p-4 sm:p-5">
                     <DeliverySummary trade={trade} title={title(trade)} />
-                    <DisputeThread reason={trade.reason} response={trade.response} seller="You" />
-                    <ReplyForm tradeId={trade.id} hasReply={trade.response !== ""} onReplied={refresh} />
+                    <SellerDisputeThread reason={trade.reason} response={trade.response} />
+                    <ReplyForm
+                      id={`reply-${trade.id}`}
+                      hasReply={trade.response !== ""}
+                      hint="Public and permanent. Only the buyer can withdraw the dispute."
+                      send={(text) => reply(trade.id, text)}
+                      onReplied={refresh}
+                    />
                   </li>
                 ))}
               </ul>
@@ -106,68 +119,6 @@ function DeliverySummary({ trade, title }: { trade: TradeView; title: string | u
         <time dateTime={new Date(trade.recordedAt * 1000).toISOString()}>{formatDate(trade.recordedAt)}</time> · by{" "}
         <span className="font-mono">{shortenAddress(trade.buyer)}</span>
       </p>
-    </div>
-  );
-}
-
-function ReplyForm({ tradeId, hasReply, onReplied }: { tradeId: number; hasReply: boolean; onReplied: () => void }) {
-  const send = useSponsoredWrite();
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const id = `reply-${tradeId}`;
-
-  async function submit() {
-    if (!deployment) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await send(
-        deployment.tradeLog,
-        encodeFunctionData({ abi: tradeLogAbi, functionName: "respond", args: [BigInt(tradeId), text.trim()] }),
-      );
-      setText("");
-      onReplied();
-    } catch (e) {
-      setError(describeError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="space-y-3">
-      <div>
-        <label htmlFor={id} className={ui.label}>
-          {hasReply ? "Update your reply" : "Reply to the buyer"}
-        </label>
-        <textarea
-          id={id}
-          value={text}
-          maxLength={MAX_REPLY_LENGTH}
-          onChange={(e) => setText(e.target.value)}
-          rows={3}
-          placeholder="Sorry about the size. A size 12 went out today with GIG Logistics, tracking GIG-4471."
-          aria-describedby={`${id}-hint`}
-          className={`${ui.input} mt-2`}
-        />
-        <p id={`${id}-hint`} className={`${ui.hint} mt-1.5`}>
-          Public and permanent. Only the buyer can withdraw the dispute.{" "}
-          <span className="num">{MAX_REPLY_LENGTH - text.length}</span> characters left.
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button type="button" className={ui.primary} disabled={busy || !text.trim()} onClick={submit}>
-          {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-          Post reply
-        </button>
-        <p className={ui.hint}>Free. You only sign.</p>
-      </div>
-      {error && (
-        <p className={ui.error} role="alert">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

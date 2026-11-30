@@ -1,16 +1,35 @@
 "use client";
 
-import { formatDate, shortenAddress, type TradeView } from "@truevendor/core";
+import { formatDate, PROTECTED_CURRENCY, shortenAddress, type EscrowStatus, type TradeView } from "@truevendor/core";
 import { useEffect, useState } from "react";
 import type { Address } from "viem";
 
+import type { SellerEscrow } from "@/lib/sellerTasks";
 import { ui } from "@/lib/ui";
 
 import { Amount } from "./Amount";
 import { readSentReceipts, saveSentReceipt, type SentReceipt } from "./localStore";
 import { useSeller } from "./SellerContext";
 
-export type ActivityStatus = "cosigned" | "disputed" | "waiting" | "expired";
+export type ActivityStatus =
+  | "cosigned"
+  | "disputed"
+  | "waiting"
+  | "expired"
+  | "held"
+  | "claimable"
+  | "released"
+  | "refunded"
+  | "split";
+
+const ESCROW_ACTIVITY: Record<Exclude<EscrowStatus, "none">, ActivityStatus> = {
+  funded: "held",
+  disputed: "disputed",
+  confirmed: "released",
+  claimed: "released",
+  refunded: "refunded",
+  resolved: "split",
+};
 
 /** One receipt the seller sent or one delivery a buyer co-signed, whichever is known. */
 export interface ActivityItem {
@@ -31,9 +50,15 @@ export function useSentReceipts(vendor: Address) {
 
 /**
  * Co-signed deliveries from the chain, labelled with the description when this browser sent the
- * receipt, plus receipts still waiting for the buyer. Newest first.
+ * receipt, then protected payments not recorded as a delivery, then receipts still waiting for
+ * the buyer. Newest first.
  */
-export function buildActivity(sent: readonly SentReceipt[], trades: readonly TradeView[], now: number): ActivityItem[] {
+export function buildActivity(
+  sent: readonly SentReceipt[],
+  trades: readonly TradeView[],
+  now: number,
+  escrows: readonly SellerEscrow[] = [],
+): ActivityItem[] {
   const byHash = new Map(sent.map((r) => [r.orderHash.toLowerCase(), r]));
   const recorded = new Set(trades.map((t) => t.orderHash.toLowerCase()));
   const items: ActivityItem[] = trades.map((trade) => {
@@ -46,6 +71,18 @@ export function buildActivity(sent: readonly SentReceipt[], trades: readonly Tra
       status: trade.dispute === "open" ? "disputed" : "cosigned",
     };
   });
+  for (const escrow of escrows) {
+    const hash = escrow.orderHash.toLowerCase();
+    if (escrow.status === "none" || recorded.has(hash)) continue;
+    recorded.add(hash);
+    items.push({
+      key: `escrow-${escrow.id}`,
+      title: byHash.get(hash)?.description ?? `Paid by ${shortenAddress(escrow.buyer)}`,
+      amount: { value: BigInt(escrow.amount), currency: PROTECTED_CURRENCY },
+      at: escrow.closedAt || escrow.fundedAt,
+      status: escrow.claimable ? "claimable" : ESCROW_ACTIVITY[escrow.status],
+    });
+  }
   for (const receipt of sent) {
     if (recorded.has(receipt.orderHash.toLowerCase())) continue;
     items.push({
@@ -73,6 +110,11 @@ const STATUS: Record<ActivityStatus, { note: string; chip: string; label: string
   disputed: { note: "buyer reported a problem", chip: "chip-bad", label: "Disputed" },
   waiting: { note: "sent to buyer", chip: "chip-wait", label: "Waiting" },
   expired: { note: "link expired", chip: "", label: "Expired" },
+  held: { note: "paid, held until they confirm", chip: "chip-wait", label: "Held" },
+  claimable: { note: "protection window closed", chip: "chip-ok", label: "Ready to claim" },
+  released: { note: "paid to you", chip: "chip-ok", label: "Released" },
+  refunded: { note: "refunded to the buyer", chip: "", label: "Refunded" },
+  split: { note: "split after review", chip: "", label: "Split" },
 };
 
 export function ActivityList({ items, now }: { items: readonly ActivityItem[]; now: number }) {

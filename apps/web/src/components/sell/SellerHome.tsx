@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { BrandIcon } from "@/components/BrandIcon";
 import { CopyButton } from "@/components/CopyButton";
+import { QieLogo } from "@/components/QieLogo";
 import { Seal } from "@/components/Seal";
 import { profilePath } from "@/lib/api";
 import { sellerTasks, type SellerTask } from "@/lib/sellerTasks";
@@ -20,13 +21,13 @@ const STAT_VALUE = "display num text-[1.45rem] leading-[1.1] tracking-[-0.03em] 
 
 /** The seller's home: who they are to buyers, what needs doing, their record and recent receipts. */
 export function SellerHome() {
-  const { address, profile, requests, trades, tradesError } = useSeller();
+  const { address, profile, requests, trades, tradesError, escrows } = useSeller();
   const { sent } = useSentReceipts(address);
   const now = Math.floor(Date.now() / 1000);
-  const tasks = sellerTasks(profile, requests, trades ?? [], now);
+  const tasks = sellerTasks(profile, requests, trades ?? [], now, escrows ?? []);
   const active = profile.bindings.filter((b) => b.active);
   const since = active.length > 0 ? Math.min(...active.map((b) => b.boundAt)) : null;
-  const recent = trades ? buildActivity(sent, trades, now).slice(0, RECENT) : null;
+  const recent = trades ? buildActivity(sent, trades, now, escrows ?? []).slice(0, RECENT) : null;
   const passPath = profile.qieName ? profilePath(profile.qieName) : null;
   const [top, ...rest] = tasks;
 
@@ -66,8 +67,8 @@ export function SellerHome() {
                       {task.tone === "waiting" ? "Waiting" : "To do"}
                     </span>
                     <span className="flex min-w-0 flex-1 items-center gap-2 text-[0.92rem] font-semibold">
-                      {task.platform && <BrandIcon name={task.platform} size={16} />}
-                      <span className="truncate">{task.title}</span>
+                      <TaskMark task={task} size={16} />
+                      <span className="line-clamp-2 break-words">{task.title}</span>
                     </span>
                     <TaskLink task={task} className={ui.secondarySm} />
                   </li>
@@ -150,6 +151,11 @@ function TaskLink({ task, className }: { task: SellerTask; className: string }) 
   );
 }
 
+function TaskMark({ task, size }: { task: SellerTask; size: number }) {
+  if (task.platform) return <BrandIcon name={task.platform} size={size} className="shrink-0" />;
+  return task.token ? <QieLogo name={task.token} size={size} /> : null;
+}
+
 function TopTask({ task }: { task: SellerTask }) {
   return (
     <div className="panel-strong flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:p-5">
@@ -160,7 +166,7 @@ function TopTask({ task }: { task: SellerTask }) {
           <span className="rounded-[6px] bg-gold px-[7px] py-[2px] text-[0.7rem] font-bold text-on-gold">To do</span>
         )}
         <p className="display mt-2.5 flex items-center gap-2 text-[1.08rem] leading-snug sm:text-[1.2rem]">
-          {task.platform && <BrandIcon name={task.platform} size={20} className="shrink-0" />}
+          <TaskMark task={task} size={20} />
           <span className="min-w-0">{task.title}</span>
         </p>
         <p className="mt-1 text-[0.85rem] text-ink-mute">{task.detail}</p>
