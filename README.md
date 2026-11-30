@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://tvendor.vercel.app"><img alt="Live on QIE Mainnet" src="https://img.shields.io/badge/live-QIE%20Mainnet-1F8A4C?style=flat-square" /></a>
+  <a href="https://youtu.be/VD5WLrNJBRA"><img alt="Demo video, 3 minutes" src="https://img.shields.io/badge/demo-3%20min%20video-E3A23B?style=flat-square&logo=youtube&logoColor=white" /></a>
   <a href="#mainnet-proof"><img alt="5 contracts verified" src="https://img.shields.io/badge/contracts-5%20verified-0E1524?style=flat-square" /></a>
   <img alt="QIE ID" src="https://img.shields.io/badge/identity-QIE%20ID-0E1524?style=flat-square" />
   <img alt="447 tests passing" src="https://img.shields.io/badge/tests-447%20passing-1F8A4C?style=flat-square" />
@@ -16,6 +17,7 @@
 
 <p align="center">
   <a href="https://tvendor.vercel.app"><b>Live app</b></a> ·
+  <a href="https://youtu.be/VD5WLrNJBRA"><b>Demo video</b></a> ·
   <a href="https://tvendor.vercel.app/?q=%40martinvibes_"><b>Try a look-alike</b></a> ·
   <a href="#mainnet-proof"><b>Mainnet proof</b></a> ·
   <a href="https://tvendor.vercel.app/developers"><b>API</b></a> ·
@@ -41,11 +43,22 @@ Sellers prove their pages once with their QIE ID, gas-free. Buyers never need a 
 Built for **QIE Blockchain Hackathon 3.0**, Consumer Apps & Social track.
 
 - Live app: https://tvendor.vercel.app (also https://b4pay.vercel.app)
+- Demo video (3 min): https://youtu.be/VD5WLrNJBRA
 - Public API: `curl "https://tvendor.vercel.app/api/v1/check?q=@martinvibes_"`
-- Docs: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [demo script](docs/demo.md)
+- Docs: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [demo video and walkthrough](docs/demo.md)
 - Licence: MIT
 
 > Every verdict in the live app is read from QIE Mainnet. Nothing is mocked.
+
+## Demo video
+
+<p align="center">
+  <a href="https://youtu.be/VD5WLrNJBRA"><img src="docs/media/demo-video.jpg" width="100%" alt="Watch the TrueVendor demo on YouTube" /></a>
+</p>
+
+<p align="center"><b><a href="https://youtu.be/VD5WLrNJBRA">Watch the 3-minute demo on YouTube</a></b><br/>
+The problem, why QIE, the buyer checks, the seller dashboard, receipts, Protected Pay, the API and the mainnet proof.
+Chapters and a self-guided walkthrough are in <a href="docs/demo.md">docs/demo.md</a>.</p>
 
 ---
 
@@ -61,6 +74,8 @@ apps that charge 1.5–5% and volunteer "exposer" pages. Neither gives an honest
 five seconds. TrueVendor does.
 
 ## 60-second tour for judges
+
+Prefer to watch? The [3-minute demo video](https://youtu.be/VD5WLrNJBRA) covers the same ground and the seller side.
 
 1. Open **[`@martinvibes_`](https://tvendor.vercel.app/?q=%40martinvibes_)**. **Close match**: the page shows the one
    character that differs and names the real seller, `japxx006.qie`.
