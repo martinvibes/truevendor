@@ -11,6 +11,27 @@ A buyer pastes whatever the seller gave them: a profile link, a handle, a WhatsA
 | **No match** | The seller is verified, but the payment details they sent are not theirs. |
 | **Not verified** | Nothing vouches for it. It is never labelled a scam. |
 
+## Live on QIE Mainnet
+
+**App:** https://tvendor.vercel.app (also https://b4pay.vercel.app)
+
+Try it: check [`@martinvibez_`](https://tvendor.vercel.app/?q=%40martinvibez_), a verified seller (**Match**, `japxx006.qie`), then the
+look-alike [`@martinvibes_`](https://tvendor.vercel.app/?q=%40martinvibes_) (**Close match**). The same answers come from the API:
+`curl "https://tvendor.vercel.app/api/v1/check?q=@martinvibes_"`.
+
+All contracts are deployed on QIE Mainnet (chain 1990) and source-verified on the explorer:
+
+| Contract | Address |
+|---|---|
+| `TrueVendorRegistry` | [`0xb8F9Ba32e4C26848FA596Dc0a52Dbada3512044f`](https://mainnet.qie.digital/address/0xb8F9Ba32e4C26848FA596Dc0a52Dbada3512044f) |
+| `TradeLog` | [`0x444fC299c789d5d1A7c28BD58fF9aAe94757FDB5`](https://mainnet.qie.digital/address/0x444fC299c789d5d1A7c28BD58fF9aAe94757FDB5) |
+| `ProtectedPay` | [`0xF6AbC2B78e90187Ae710CC8d98c08E4FEa92F25d`](https://mainnet.qie.digital/address/0xF6AbC2B78e90187Ae710CC8d98c08E4FEa92F25d) |
+| `QieIdAdapter` | [`0x05af2348880743b57387482C48f8ad347860dD33`](https://mainnet.qie.digital/address/0x05af2348880743b57387482C48f8ad347860dD33) |
+| `ERC2771Forwarder` (gasless relay) | [`0x13b8FA61a98B90c958f09849357d3DCB5459Dba5`](https://mainnet.qie.digital/address/0x13b8FA61a98B90c958f09849357d3DCB5459Dba5) |
+
+It reads QIE ID (Hovr metadata) for names and payout addresses, the QIE/USD oracle and QIEDEX for ProtectedPay pricing,
+and QUSDC for stablecoin payments. Addresses are also in [`contracts/deployments/1990.json`](contracts/deployments/1990.json).
+
 ## The problem
 
 Nigerian social commerce was worth about $2bn in 2025 ([GlobeNewswire](https://rss.globenewswire.com/news-release/2025/05/20/3084775/28124/en/Nigeria-Social-Commerce-Market-Growth-Databook-2025-Projected-3-96-Billion-Expansion-for-Nigeria-s-Social-Commerce-by-2030.html)). More than half of the small businesses that sell online do it only through social media ([GSMA](https://www.gsma.com/mobilefordevelopment/resources/webinar-e-commerce-in-nigeria-unleashing-the-opportunity-for-msmes/)). The signature scam is the **cloned page**: a fraudster copies a real vendor's photos under a near-identical handle, takes payment up front, then blocks the buyer ([Daily Trust](https://dailytrust.com/?p=1830052)). Social engineering accounted for about 47% of Nigerian bank fraud volume in 2025 ([Legit.ng](https://www.legit.ng/business-economy/industry/1693827-n2585bn-2025-nibss-reveals-biggest-fraud-technique-nigerian-banks)). Many of these buyers pay in USDT on TRON, where address poisoning (a look-alike address planted in your history) causes single losses in the millions ([CoinLaw](https://coinlaw.io/address-poisoning-scam-statistics/)).
