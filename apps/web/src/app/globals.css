@@ -105,19 +105,6 @@
   --color-unverified: var(--unverified);
   --color-tick: var(--tick);
 
-  /* Transitional aliases for screens not yet rebuilt. Remove with the last of them. */
-  --color-ink-strong: var(--ink);
-  --color-thread: var(--ink-soft);
-  --color-rule: var(--line-strong);
-  --color-cloth: var(--bg);
-  --color-on-match: var(--bg);
-  --color-on-close: var(--on-gold);
-  --color-on-no-match: var(--bg);
-  --color-on-unverified: var(--bg);
-  --color-positive: var(--match);
-  --color-caution: var(--close);
-  --color-danger: var(--no-match);
-
   --radius-panel: 18px;
   --radius-sm: 12px;
   --radius-lg: 26px;
