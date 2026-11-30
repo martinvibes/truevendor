@@ -1,0 +1,12 @@
+# Upload only what the web app builds from. Never upload contracts/ (it holds the deploy keys in .env).
+/*
+!/apps
+!/packages
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
