@@ -2,10 +2,15 @@ import { isHandlePlatform, PLATFORM_INFO, type RegistrySnapshot } from "@trueven
 
 import type { Example } from "@/components/Checker";
 
-/** A copycat of `handle` that the lookalike engine must catch. */
+/**
+ * A copycat of `handle` that the lookalike engine must catch, and that the platform would accept:
+ * Instagram handles can't start or end with a period, so only a separator inside the handle is swapped.
+ */
 export function copycatOf(handle: string): string {
-  if (handle.includes(".")) return handle.replace(".", "_");
-  if (handle.includes("_")) return handle.replace("_", ".");
+  const inner = handle.slice(1, -1);
+  if (inner.includes(".")) return handle[0] + inner.replace(".", "_") + handle.slice(-1);
+  if (inner.includes("_")) return handle[0] + inner.replace("_", ".") + handle.slice(-1);
+  if (handle.includes("m")) return handle.replace("m", "rn");
   return `${handle}_official`;
 }
 
